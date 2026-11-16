@@ -1,25 +1,30 @@
-import { Card } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/page-header";
+import { Inter } from "next/font/google";
+import type { ComponentType } from "react";
+import { AdminDashboard } from "@/components/dashboard/admin-dashboard";
+import { DosenDashboard } from "@/components/dashboard/dosen-dashboard";
+import { MahasiswaDashboard } from "@/components/dashboard/mahasiswa-dashboard";
 import type { UserRole } from "@/types/user";
 
-const roleLabels: Record<UserRole, string> = {
-  admin: "Admin",
-  dosen: "Dosen",
-  mahasiswa: "Mahasiswa",
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+});
+
+const dashboardByRole: Record<UserRole, ComponentType> = {
+  admin: AdminDashboard,
+  dosen: DosenDashboard,
+  mahasiswa: MahasiswaDashboard,
 };
 
 export function RoleDashboardPage({ role }: { role: UserRole }) {
+  const Dashboard = dashboardByRole[role];
+
   return (
-    <>
-      <PageHeader
-        description={`Selamat datang di area ${roleLabels[role]} StuntEdu.`}
-        title={`Dashboard ${roleLabels[role]}`}
-      />
-      <Card className="mt-6 border-dashed py-10 text-center shadow-none">
-        <p className="text-sm text-muted-foreground">
-          Konten dashboard akan dikembangkan pada fase berikutnya.
-        </p>
-      </Card>
-    </>
+    <div
+      className={`${inter.variable} min-h-full`}
+      style={{ fontFamily: "var(--font-inter), sans-serif" }}
+    >
+      <Dashboard />
+    </div>
   );
 }

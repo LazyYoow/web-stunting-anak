@@ -9,8 +9,8 @@ type MockCredential = {
 export const mockUsersByRole: Record<UserRole, DemoUser> = {
   admin: {
     email: "admin@example.com",
-    initials: "AP",
-    name: "Alya Pratama",
+    initials: "NA",
+    name: "Nino Andi",
     role: "admin",
     roleLabel: "Admin",
   },
@@ -24,7 +24,7 @@ export const mockUsersByRole: Record<UserRole, DemoUser> = {
   mahasiswa: {
     email: "mahasiswa@example.com",
     initials: "NP",
-    name: "Nadia Putri",
+    name: "Serenity",
     role: "mahasiswa",
     roleLabel: "Mahasiswa",
   },
