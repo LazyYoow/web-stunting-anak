@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopHeader } from "@/components/layout/top-header";
-import { defaultUserRole, mockUsersByRole } from "@/lib/mock-data/users";
-import type { UserRole } from "@/types/user";
+import { useAuth } from "@/components/auth/auth-provider";
+import { isUserRole } from "@/types/user";
 
 type AppShellProps = {
   children: ReactNode;
@@ -16,36 +14,60 @@ type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [role, setRole] = useState<UserRole>(defaultUserRole);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
-  const [isLoggedOut, setIsLoggedOut] = useState(false);
-  const user = mockUsersByRole[role];
-  const users = Object.values(mockUsersByRole);
+  const { isLoading, logout, user } = useAuth();
+  const isLoginRoute = pathname === "/login";
+  const currentRoleSegment = pathname.split("/")[1];
+  const requestedRole = isUserRole(currentRoleSegment)
+    ? currentRoleSegment
+    : null;
 
-  function selectRole(nextRole: UserRole) {
-    setRole(nextRole);
-    setIsMobileNavOpen(false);
-    router.push("/dashboard");
-  }
+  useEffect(() => {
+    if (isLoading) {
+      return;
+    }
 
-  if (isLoggedOut) {
+    if (!user && !isLoginRoute) {
+      router.replace("/login");
+    } else if (user && isLoginRoute) {
+      router.replace(`/${user.role}`);
+    } else if (user && requestedRole && requestedRole !== user.role) {
+      router.replace(`/${user.role}`);
+    }
+  }, [isLoading, isLoginRoute, requestedRole, router, user]);
+
+  const requiresRedirect =
+    (!user && !isLoginRoute) ||
+    (user && isLoginRoute) ||
+    (user && requestedRole !== null && requestedRole !== user.role);
+
+  if (isLoading || requiresRedirect) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-page py-10">
-        <Card className="w-full max-w-md text-center">
-          <h1 className="font-heading text-2xl font-bold text-foreground">
-            Sesi demo berakhir
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Tidak ada akun yang diproses. Mulai kembali untuk melanjutkan
-            simulasi frontend.
-          </p>
-          <Button className="mt-6" onClick={() => setIsLoggedOut(false)}>
-            Mulai sesi demo lagi
-          </Button>
-        </Card>
+      <main
+        aria-live="polite"
+        className="flex min-h-screen items-center justify-center bg-background px-page"
+      >
+        <span className="inline-flex items-center gap-3 text-sm text-muted-foreground">
+          <span className="size-5 animate-spin rounded-full border-2 border-border border-t-primary" />
+          Memuat sesi...
+        </span>
       </main>
     );
+  }
+
+  if (isLoginRoute) {
+    return children;
+  }
+
+  if (!user) {
+    return null;
+  }
+
+  function handleLogout() {
+    logout();
+    setIsMobileNavOpen(false);
+    router.replace("/login");
   }
 
   return (
@@ -71,10 +93,8 @@ export function AppShell({ children }: AppShellProps) {
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader
-          onLogout={() => setIsLoggedOut(true)}
+          onLogout={handleLogout}
           onOpenMobileNav={() => setIsMobileNavOpen(true)}
-          onSelectRole={selectRole}
-          users={users}
           user={user}
         />
         <main

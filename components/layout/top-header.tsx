@@ -12,21 +12,17 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getNavigationItemByHref } from "@/lib/mock-data/navigation";
-import type { DemoUser, UserRole } from "@/types/user";
+import type { DemoUser } from "@/types/user";
 
 type TopHeaderProps = {
   onLogout: () => void;
   onOpenMobileNav: () => void;
-  onSelectRole: (role: UserRole) => void;
-  users: DemoUser[];
   user: DemoUser;
 };
 
 export function TopHeader({
   onLogout,
   onOpenMobileNav,
-  onSelectRole,
-  users,
   user,
 }: TopHeaderProps) {
   const pathname = usePathname();
@@ -34,11 +30,6 @@ export function TopHeader({
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const page = getNavigationItemByHref(pathname);
   const pageTitle = page?.label ?? "Dashboard";
-
-  function selectRole(role: UserRole) {
-    onSelectRole(role);
-    setIsProfileOpen(false);
-  }
 
   return (
     <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-page py-3 backdrop-blur">
@@ -55,7 +46,7 @@ export function TopHeader({
           <nav aria-label="Breadcrumb">
             <ol className="flex items-center gap-1 text-xs text-muted-foreground">
               <li>
-                <Link className="hover:text-primary" href="/dashboard">
+                <Link className="hover:text-primary" href={`/${user.role}`}>
                   StuntEdu
                 </Link>
               </li>
@@ -129,29 +120,12 @@ export function TopHeader({
                 <p className="truncate text-sm font-semibold text-foreground">
                   {user.name}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Ganti role simulasi
+                <p className="truncate text-xs text-muted-foreground">
+                  {user.email}
                 </p>
-              </div>
-              <div className="py-1">
-                {users.map((option) => (
-                  <button
-                    aria-pressed={option.role === user.role}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${
-                      option.role === user.role
-                        ? "bg-primary/10 font-semibold text-primary"
-                        : "text-foreground hover:bg-muted-background"
-                    }`}
-                    key={option.role}
-                    onClick={() => selectRole(option.role)}
-                    type="button"
-                  >
-                    <span>{option.roleLabel}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {option.name}
-                    </span>
-                  </button>
-                ))}
+                <p className="mt-1 text-xs font-medium text-primary">
+                  {user.roleLabel}
+                </p>
               </div>
               <div className="border-t border-border pt-1">
                 <Button

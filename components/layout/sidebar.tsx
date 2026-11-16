@@ -2,10 +2,10 @@ import Link from "next/link";
 import {
   PanelLeftClose,
   PanelLeftOpen,
-  Sprout,
   X,
 } from "lucide-react";
 import { navigationByRole } from "@/lib/mock-data/navigation";
+import { Brand } from "@/components/layout/brand";
 import type { DemoUser } from "@/types/user";
 
 type SidebarProps = {
@@ -42,19 +42,10 @@ export function Sidebar({
         <Link
           aria-label="StuntEdu - Dashboard"
           className="flex min-w-0 items-center gap-3"
-          href="/dashboard"
+          href={`/${user.role}`}
           onClick={onNavigate}
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white">
-            <Sprout aria-hidden="true" className="size-5" />
-          </span>
-          <span
-            className={`truncate font-heading text-lg font-bold text-foreground ${
-              isCollapsed ? "lg:hidden" : ""
-            }`}
-          >
-            StuntEdu
-          </span>
+          <Brand nameClassName={isCollapsed ? "lg:hidden" : ""} />
         </Link>
         <button
           aria-label="Tutup navigasi"
@@ -81,7 +72,8 @@ export function Sidebar({
 
       <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Menu">
         {menuItems.map(({ href, icon: Icon, label }) => {
-          const isActive = href === pathname;
+          const destination = href === "/dashboard" ? `/${user.role}` : href;
+          const isActive = destination === pathname;
 
           return (
             <Link
@@ -92,7 +84,7 @@ export function Sidebar({
                   ? "bg-primary/10 text-primary"
                   : "text-neutral hover:bg-muted-background hover:text-foreground"
               } ${isCollapsed ? "lg:justify-center lg:px-2" : ""}`}
-              href={href}
+              href={destination}
               key={href}
               onClick={onNavigate}
               title={isCollapsed ? label : undefined}
