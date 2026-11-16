@@ -100,7 +100,7 @@ export function MahasiswaDashboard() {
           <SectionHeading
             actionLabel="Semua studi kasus"
             description="Rekomendasi untuk melatih analisis dan refleksi."
-            href="/case-based-learning"
+            href="/case-studies"
             title="Studi kasus direkomendasikan"
           />
           <div className="grid gap-3 md:grid-cols-2">

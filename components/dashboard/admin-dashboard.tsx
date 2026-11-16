@@ -177,7 +177,7 @@ export function AdminDashboard() {
             <SectionHeading
               actionLabel="Semua studi kasus"
               description="Kasus akademik untuk latihan analisis."
-              href="/case-based-learning"
+              href="/case-studies"
               title="Case Based Learning"
             />
             <div className="grid gap-3 md:grid-cols-2">

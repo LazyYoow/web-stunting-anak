@@ -21,7 +21,7 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/manajemen-pengguna", icon: Users, label: "Manajemen Pengguna" },
     { href: "/learning-material", icon: BookOpen, label: "Learning Material" },
     {
-      href: "/case-based-learning",
+      href: "/case-studies",
       icon: ClipboardList,
       label: "Case Based Learning",
     },
@@ -47,7 +47,7 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
     { href: "/learning-material", icon: BookOpen, label: "Learning Material" },
     {
-      href: "/case-based-learning",
+      href: "/case-studies",
       icon: ClipboardList,
       label: "Case Based Learning",
     },
@@ -77,7 +77,7 @@ export const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
     { href: "/learning-material", icon: BookOpen, label: "Learning Material" },
     {
-      href: "/case-based-learning",
+      href: "/case-studies",
       icon: ClipboardList,
       label: "Case Based Learning",
     },

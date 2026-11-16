@@ -103,7 +103,7 @@ const caseStudies: DashboardContent[] = [
     category: "Komunikasi keluarga",
     description: "Latihan menyusun pendekatan edukasi yang kolaboratif.",
     duration: "15 menit",
-    href: "/case-based-learning",
+    href: "/case-studies",
   },
   {
     id: "kasus-pemberian-makan",
@@ -112,7 +112,7 @@ const caseStudies: DashboardContent[] = [
     category: "Gizi keluarga",
     description: "Analisis situasi dan rencana edukasi berbasis konteks.",
     duration: "18 menit",
-    href: "/case-based-learning",
+    href: "/case-studies",
   },
   {
     id: "kasus-kunjungan",
@@ -121,7 +121,7 @@ const caseStudies: DashboardContent[] = [
     category: "Pemberdayaan keluarga",
     description: "Identifikasi kebutuhan dan sumber daya keluarga.",
     duration: "12 menit",
-    href: "/case-based-learning",
+    href: "/case-studies",
   },
 ];
 
@@ -160,7 +160,7 @@ const adminActivities: DashboardActivity[] = [
     time: "Kemarin",
     day: "yesterday",
     icon: "cases",
-    href: "/case-based-learning",
+    href: "/case-studies",
   },
   {
     id: "admin-activity-5",
@@ -520,7 +520,7 @@ export const mahasiswaDashboardData = {
       detail: "Refleksi Kunjungan Rumah",
       time: "14 Nov 2026",
       icon: "cases",
-      href: "/case-based-learning",
+      href: "/case-studies",
     },
     {
       id: "mahasiswa-activity-4",

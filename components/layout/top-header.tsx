@@ -28,7 +28,9 @@ export function TopHeader({
   const pathname = usePathname();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const page = getNavigationItemByHref(pathname);
+  const page =
+    getNavigationItemByHref(pathname) ??
+    getNavigationItemByHref(`/${pathname.split("/")[1]}`);
   const pageTitle = page?.label ?? "Dashboard";
 
   return (
