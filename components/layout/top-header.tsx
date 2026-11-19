@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Bell,
@@ -17,15 +16,16 @@ import type { DemoUser } from "@/types/user";
 type TopHeaderProps = {
   onLogout: () => void;
   onOpenMobileNav: () => void;
+  pathname: string;
   user: DemoUser;
 };
 
 export function TopHeader({
   onLogout,
   onOpenMobileNav,
+  pathname,
   user,
 }: TopHeaderProps) {
-  const pathname = usePathname();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const page =

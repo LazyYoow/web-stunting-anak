@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopHeader } from "@/components/layout/top-header";
@@ -12,6 +12,28 @@ type AppShellProps = {
 };
 
 export function AppShell({ children }: AppShellProps) {
+  return (
+    <Suspense fallback={<AppShellLoading />}>
+      <PathnameAwareAppShell>{children}</PathnameAwareAppShell>
+    </Suspense>
+  );
+}
+
+function AppShellLoading() {
+  return (
+    <main
+      aria-live="polite"
+      className="flex min-h-screen items-center justify-center bg-background px-page"
+    >
+      <span className="inline-flex items-center gap-3 text-sm text-muted-foreground">
+        <span className="size-5 animate-spin rounded-full border-2 border-border border-t-primary" />
+        Memuat sesi...
+      </span>
+    </main>
+  );
+}
+
+function PathnameAwareAppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -37,27 +59,17 @@ export function AppShell({ children }: AppShellProps) {
     }
   }, [isLoading, isLoginRoute, requestedRole, router, user]);
 
+  if (isLoginRoute) {
+    return children;
+  }
+
   const requiresRedirect =
     (!user && !isLoginRoute) ||
     (user && isLoginRoute) ||
     (user && requestedRole !== null && requestedRole !== user.role);
 
   if (isLoading || requiresRedirect) {
-    return (
-      <main
-        aria-live="polite"
-        className="flex min-h-screen items-center justify-center bg-background px-page"
-      >
-        <span className="inline-flex items-center gap-3 text-sm text-muted-foreground">
-          <span className="size-5 animate-spin rounded-full border-2 border-border border-t-primary" />
-          Memuat sesi...
-        </span>
-      </main>
-    );
-  }
-
-  if (isLoginRoute) {
-    return children;
+    return <AppShellLoading />;
   }
 
   if (!user) {
@@ -95,6 +107,7 @@ export function AppShell({ children }: AppShellProps) {
         <TopHeader
           onLogout={handleLogout}
           onOpenMobileNav={() => setIsMobileNavOpen(true)}
+          pathname={pathname}
           user={user}
         />
         <main
