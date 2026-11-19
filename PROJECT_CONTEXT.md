@@ -5,7 +5,7 @@
 
 Project Name: StuntEdu
 
-Project Type: Fullstack Web Application (Current Phase: Frontend Only)
+Project Type: Fullstack Web Application (Current Phase: Database Foundation)
 
 Project Purpose:
 Platform pembelajaran digital untuk mahasiswa dan dosen STIKes Surya Global Yogyakarta yang mengintegrasikan pembelajaran stunting, studi kasus, skrining awal pertumbuhan anak, diskusi akademik, pemberdayaan keluarga, dan evaluasi pembelajaran.
@@ -17,17 +17,13 @@ Project Stakeholders:
 
 ### 2. Current Development Scope
 
-IMPORTANT: Saat ini pengembangan hanya berfokus pada FRONTEND.
+Frontend Phase 1–6E menggunakan mock data dan React State. PHASE 7A secara khusus
+mengizinkan fondasi database MySQL dan Drizzle ORM: schema, migration, koneksi
+server-side, serta konfigurasi environment.
 
-Gunakan dummy data untuk seluruh halaman dan interaksi.
-
-Jangan mengembangkan:
-- Backend
-- MySQL
-- Prisma
-- API
-- Production authentication
-- External services
+Pada Phase 7A, jangan mengintegrasikan halaman frontend dengan database atau
+membuat API, CRUD seluruh modul, autentikasi produksi, maupun layanan eksternal.
+Pertahankan mock data dan React Provider yang sudah ada.
 
 ### 3. Technology Stack
 
@@ -37,6 +33,7 @@ Jangan mengembangkan:
 - Tailwind CSS
 - Lucide React
 - Local TypeScript mock data
+- Drizzle ORM and mysql2 for the Phase 7A MySQL foundation
 
 Ikuti versi dependency yang sudah ada dalam project. Jangan mengganti versi framework tanpa alasan.
 
@@ -243,17 +240,8 @@ Ask before making major architectural changes.
 
 ### 14. Current Development Phase
 
-PHASE 1 – FRONTEND FOUNDATION
+PHASE 7A – DATABASE FOUNDATION
 
-Priority:
-1. Project analysis.
-2. Design System.
-3. Main Layout.
-4. Authentication UI.
-5. Dashboard Admin.
-6. Dashboard Dosen.
-7. Dashboard Mahasiswa.
-
-Continue to other modules after the foundation is approved.
-
-Backend development must only begin when explicitly requested by the user.
+The current scope is limited to MySQL schema, generated migrations, server-only
+database connection setup, and environment configuration. Frontend integration
+and data migration from mock state require a separate phase.

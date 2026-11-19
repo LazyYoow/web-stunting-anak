@@ -1,5 +1,42 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Phase 7A — Database foundation
+
+The database foundation uses MySQL with Drizzle ORM and `mysql2`. It does not
+replace the frontend mock data or add API routes.
+
+1. Start the local MySQL service (for example, from Laragon).
+2. Create the development database:
+
+   ```sql
+   CREATE DATABASE stuntedu_db
+     CHARACTER SET utf8mb4
+     COLLATE utf8mb4_unicode_ci;
+   ```
+
+3. Copy `.env.example` to `.env` and set `DATABASE_URL` to the local credentials.
+   Do not commit `.env`.
+4. Generate migrations after schema changes with `npm run db:generate`.
+5. Apply pending migrations to the configured development database with
+   `npm run db:migrate`. This command requires MySQL to be running.
+6. Check generated migration consistency with `npm run db:check`.
+
+The current schema uses UUID strings for database IDs; existing mock IDs and
+email-based `studentId` values will need explicit mapping during a later
+integration phase. Lecturer access is represented by unique lecturer–student
+assignment pairs, while role validation remains an application responsibility.
+Screening reviews are unique per screening and lecturer to match the current
+provider's update-in-place behavior. AI context summaries are stored with their
+conversation; the child is derived through its screening. Learning-material and
+case-study author names are represented by `authorId` references in the
+database. The current case-analysis provider stores one analysis by case ID and
+uses `studentName`; the database instead models one row per case and student,
+using a user foreign key. Case-study publication status and saved-analysis
+status are database fields not yet modeled by the frontend. Child and user
+records referenced by screenings are protected from deletion; conversations,
+messages, and reviews cascade only when their parent screening is deleted.
+No seed data or real child records are included.
+
 ## Getting Started
 
 First, run the development server:
