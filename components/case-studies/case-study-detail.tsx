@@ -38,11 +38,11 @@ function formatDate(value: string) {
   });
 }
 
-export function CaseStudyDetail({ id }: { id: string }) {
+export function CaseStudyDetail({ slug }: { slug: string }) {
   const router = useRouter();
   const { user } = useAuth();
   const { caseStudies, updateCaseStudy, deleteCaseStudy } = useCaseStudies();
-  const study = caseStudies.find((item) => item.id === id);
+  const study = caseStudies.find((item) => item.slug === slug);
   const canManage = user?.role === "admin" || user?.role === "dosen";
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -67,13 +67,15 @@ export function CaseStudyDetail({ id }: { id: string }) {
     );
   }
 
+  const currentStudy = study;
+
   function saveStudy(values: CaseStudyFormValues) {
-    updateCaseStudy(id, values);
+    updateCaseStudy(currentStudy.id, values);
     setIsEditOpen(false);
   }
 
   function confirmDelete() {
-    deleteCaseStudy(id);
+    deleteCaseStudy(currentStudy.id);
     setIsDeleteOpen(false);
     router.push("/case-studies");
   }
@@ -192,7 +194,7 @@ export function CaseStudyDetail({ id }: { id: string }) {
               Jawaban disimpan sementara di sesi ini dan tidak dikirim ke server.
             </p>
           </div>
-          <CaseStudyAnalysisForm study={study} />
+          <CaseStudyAnalysisForm key={`${study.id}-${user.id}`} study={study} />
         </Card>
       ) : null}
 

@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { datetime, varchar } from "drizzle-orm/mysql-core";
+import { databaseUuid, type DatabaseUuid } from "@/types/identity";
+
+export function uuidColumn(name: string) {
+  return varchar(name, { length: 36 }).$type<DatabaseUuid>();
+}
 
 export function idColumn() {
-  return varchar("id", { length: 36 })
+  return uuidColumn("id")
     .primaryKey()
-    .$defaultFn(() => randomUUID());
+    .$defaultFn(() => databaseUuid(randomUUID()));
 }
 
 export function timestamps() {

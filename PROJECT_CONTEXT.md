@@ -17,13 +17,13 @@ Project Stakeholders:
 
 ### 2. Current Development Scope
 
-Frontend Phase 1–6E menggunakan mock data dan React State. PHASE 7A secara khusus
-mengizinkan fondasi database MySQL dan Drizzle ORM: schema, migration, koneksi
-server-side, serta konfigurasi environment.
+Frontend Phase 1–6E menggunakan mock data dan React State. PHASE 7A menyiapkan
+fondasi MySQL dan Drizzle ORM. PHASE 7B.1 menambahkan pemetaan identitas UUID
+stabil. PHASE 7B.2 menyelaraskan schema dan tipe data sambil mempertahankan
+mock data serta React Provider.
 
-Pada Phase 7A, jangan mengintegrasikan halaman frontend dengan database atau
-membuat API, CRUD seluruh modul, autentikasi produksi, maupun layanan eksternal.
-Pertahankan mock data dan React Provider yang sudah ada.
+Database belum menjadi sumber data halaman. Jangan membuat API, CRUD,
+autentikasi produksi, atau layanan eksternal sebelum fase berikutnya.
 
 ### 3. Technology Stack
 
@@ -33,7 +33,7 @@ Pertahankan mock data dan React Provider yang sudah ada.
 - Tailwind CSS
 - Lucide React
 - Local TypeScript mock data
-- Drizzle ORM and mysql2 for the Phase 7A MySQL foundation
+- Drizzle ORM and mysql2 for the MySQL schema, migrations, and UUID mapping
 
 Ikuti versi dependency yang sudah ada dalam project. Jangan mengganti versi framework tanpa alasan.
 
@@ -240,8 +240,9 @@ Ask before making major architectural changes.
 
 ### 14. Current Development Phase
 
-PHASE 7A – DATABASE FOUNDATION
+PHASE 7B.2 – SCHEMA & DATA MODEL ALIGNMENT
 
-The current scope is limited to MySQL schema, generated migrations, server-only
-database connection setup, and environment configuration. Frontend integration
-and data migration from mock state require a separate phase.
+The current scope aligns Drizzle schema and database types with stable UUID
+identity mappings while keeping mock data and React Context active. Schema
+migrations may be generated but must not be applied to MySQL. Repository and
+service layers, API integration, and CRUD belong to a later phase.

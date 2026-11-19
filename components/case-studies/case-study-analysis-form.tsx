@@ -8,8 +8,9 @@ import type { CaseStudy } from "@/lib/mock-data/case-studies";
 
 export function CaseStudyAnalysisForm({ study }: { study: CaseStudy }) {
   const { user } = useAuth();
-  const { analyses, saveAnalysis } = useCaseStudies();
-  const savedAnalysis = analyses[study.id];
+  const { getAnalysis, saveAnalysis } = useCaseStudies();
+  const savedAnalysis =
+    user?.role === "mahasiswa" ? getAnalysis(study.id, user.id) : undefined;
   const [answers, setAnswers] = useState<Record<string, string>>(
     savedAnalysis?.answers ?? {},
   );
@@ -36,12 +37,15 @@ export function CaseStudyAnalysisForm({ study }: { study: CaseStudy }) {
       return;
     }
 
-    saveAnalysis(
-      study.id,
-      answers,
-      reflection.trim(),
-      user?.name ?? "Mahasiswa",
-    );
+    if (!user || user.role !== "mahasiswa") {
+      setFeedback({
+        message: "Sesi mahasiswa tidak tersedia untuk menyimpan analisis.",
+        tone: "error",
+      });
+      return;
+    }
+
+    saveAnalysis(study, user, answers, reflection.trim());
     setFeedback({
       message: "Jawaban dan refleksi berhasil disimpan sementara di sesi ini.",
       tone: "success",
@@ -92,7 +96,7 @@ export function CaseStudyAnalysisForm({ study }: { study: CaseStudy }) {
       </label>
       {savedAnalysis ? (
         <p className="text-xs text-muted-foreground">
-          Jawaban terakhir disimpan {new Date(savedAnalysis.savedAt).toLocaleString("id-ID")}.
+          Jawaban terakhir disimpan {new Date(savedAnalysis.updatedAt).toLocaleString("id-ID")}.
         </p>
       ) : null}
       {feedback ? (

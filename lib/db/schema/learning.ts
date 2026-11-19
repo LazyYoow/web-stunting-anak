@@ -9,20 +9,21 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
-import { idColumn, timestamps } from "./common";
+import { idColumn, timestamps, uuidColumn } from "./common";
 import { users } from "./users";
 
 export const learningMaterials = mysqlTable(
   "learning_materials",
   {
     id: idColumn(),
+    slug: varchar("slug", { length: 191 }).notNull(),
     title: varchar("title", { length: 191 }).notNull(),
     description: text("description").notNull(),
     fullDescription: text("full_description").notNull(),
     category: varchar("category", { length: 100 }).notNull(),
-    authorId: varchar("author_id", { length: 36 })
-      .notNull()
+    authorId: uuidColumn("author_id")
       .references(() => users.id, { onDelete: "restrict" }),
+    authorName: varchar("author_name", { length: 191 }),
     publishedAt: date("published_at", { mode: "string" }).notNull(),
     readingDuration: int("reading_duration").notNull(),
     summary: json("summary").$type<string[]>().notNull(),
@@ -33,6 +34,7 @@ export const learningMaterials = mysqlTable(
     ...timestamps(),
   },
   (table) => [
+    uniqueIndex("learning_materials_slug_unique").on(table.slug),
     index("learning_materials_category_idx").on(table.category),
     index("learning_materials_author_idx").on(table.authorId),
   ],
@@ -47,9 +49,10 @@ export const caseStudies = mysqlTable(
     description: text("description").notNull(),
     category: varchar("category", { length: 100 }).notNull(),
     difficulty: mysqlEnum("difficulty", ["Pemula", "Menengah", "Lanjutan"]).notNull(),
-    authorId: varchar("author_id", { length: 36 })
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
+    authorId: uuidColumn("author_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    authorName: varchar("author_name", { length: 191 }),
     publishedAt: date("published_at", { mode: "string" }).notNull(),
     estimatedDuration: int("estimated_duration").notNull(),
     background: text("background").notNull(),
@@ -77,10 +80,10 @@ export const studentCaseAnalyses = mysqlTable(
   "student_case_analyses",
   {
     id: idColumn(),
-    caseStudyId: varchar("case_study_id", { length: 36 })
+    caseStudyId: uuidColumn("case_study_id")
       .notNull()
       .references(() => caseStudies.id, { onDelete: "restrict" }),
-    studentId: varchar("student_id", { length: 36 })
+    studentId: uuidColumn("student_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     answers: json("answers").$type<Record<string, string>>().notNull(),

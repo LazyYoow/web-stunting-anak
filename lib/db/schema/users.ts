@@ -6,7 +6,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 import { userRoles } from "@/types/user";
-import { idColumn, timestamps } from "./common";
+import { idColumn, timestamps, uuidColumn } from "./common";
 
 export const users = mysqlTable(
   "users",
@@ -28,10 +28,10 @@ export const lecturerStudentAssignments = mysqlTable(
   "lecturer_student_assignments",
   {
     id: idColumn(),
-    lecturerId: varchar("lecturer_id", { length: 36 })
+    lecturerId: uuidColumn("lecturer_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    studentId: varchar("student_id", { length: 36 })
+    studentId: uuidColumn("student_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamps().createdAt,

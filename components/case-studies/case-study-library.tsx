@@ -259,7 +259,7 @@ export function CaseStudyLibrary() {
               <h2 className="mt-4 font-heading text-lg font-bold text-foreground">
                 <Link
                   className="transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-                  href={`/case-studies/${study.id}`}
+                  href={`/case-studies/${study.slug}`}
                 >
                   {study.title}
                 </Link>
@@ -278,7 +278,7 @@ export function CaseStudyLibrary() {
               <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 <Link
                   className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-primary hover:text-teal-800"
-                  href={`/case-studies/${study.id}`}
+                  href={`/case-studies/${study.slug}`}
                 >
                   Lihat studi kasus
                   <ArrowRight aria-hidden="true" className="size-4" />

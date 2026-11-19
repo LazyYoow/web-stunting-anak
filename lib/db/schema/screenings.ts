@@ -5,9 +5,8 @@ import {
   mysqlEnum,
   mysqlTable,
   text,
-  varchar,
 } from "drizzle-orm/mysql-core";
-import { idColumn, timestamps } from "./common";
+import { idColumn, timestamps, uuidColumn } from "./common";
 import { children } from "./children";
 import { users } from "./users";
 
@@ -15,10 +14,10 @@ export const screeningRecords = mysqlTable(
   "screening_records",
   {
     id: idColumn(),
-    childId: varchar("child_id", { length: 36 })
+    childId: uuidColumn("child_id")
       .notNull()
       .references(() => children.id, { onDelete: "restrict" }),
-    studentId: varchar("student_id", { length: 36 })
+    studentId: uuidColumn("student_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     examinationDate: date("examination_date", { mode: "string" }).notNull(),

@@ -8,7 +8,7 @@ import {
 } from "react";
 import {
   authenticateDemoUser,
-  isDemoUser,
+  normalizeDemoUser,
 } from "@/lib/mock-data/users";
 import type { DemoUser } from "@/types/user";
 
@@ -53,12 +53,13 @@ function readStoredUser(storage: Storage): DemoUser | null {
     return null;
   }
 
-  if (!isDemoUser(parsedValue)) {
+  const user = normalizeDemoUser(parsedValue);
+  if (!user) {
     console.error("Identitas sesi demo tidak valid.");
     return null;
   }
 
-  return parsedValue;
+  return user;
 }
 
 function readClientSnapshot(): AuthSnapshot {

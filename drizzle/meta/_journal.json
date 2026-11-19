@@ -15,6 +15,13 @@
       "when": 1795055579537,
       "tag": "0001_brave_virginia_dare",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1795058684420,
+      "tag": "0002_organic_luminals",
+      "breakpoints": true
     }
   ]
 }

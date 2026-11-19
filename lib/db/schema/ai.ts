@@ -5,7 +5,7 @@ import {
   text,
   varchar,
 } from "drizzle-orm/mysql-core";
-import { idColumn, timestamps } from "./common";
+import { idColumn, timestamps, uuidColumn } from "./common";
 import { screeningRecords } from "./screenings";
 import { users } from "./users";
 
@@ -13,10 +13,10 @@ export const aiConversations = mysqlTable(
   "ai_conversations",
   {
     id: idColumn(),
-    screeningId: varchar("screening_id", { length: 36 })
+    screeningId: uuidColumn("screening_id")
       .notNull()
       .references(() => screeningRecords.id, { onDelete: "cascade" }),
-    ownerId: varchar("owner_id", { length: 36 })
+    ownerId: uuidColumn("owner_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     ownerRole: mysqlEnum("owner_role", ["mahasiswa", "dosen"]).notNull(),
@@ -37,7 +37,7 @@ export const aiMessages = mysqlTable(
   "ai_messages",
   {
     id: idColumn(),
-    conversationId: varchar("conversation_id", { length: 36 })
+    conversationId: uuidColumn("conversation_id")
       .notNull()
       .references(() => aiConversations.id, { onDelete: "cascade" }),
     role: mysqlEnum("role", ["user", "assistant"]).notNull(),

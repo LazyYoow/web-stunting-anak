@@ -52,8 +52,10 @@ export function MaterialsProvider({ children }: { children: ReactNode }) {
     useState<LearningMaterial[]>(initialMaterials);
 
   function addMaterial(values: MaterialFormValues) {
+    const id = `materi-${crypto.randomUUID()}`;
     const material: LearningMaterial = {
-      id: `materi-${crypto.randomUUID()}`,
+      id,
+      slug: id,
       title: values.title.trim(),
       description: values.description.trim(),
       fullDescription: values.fullDescription.trim(),

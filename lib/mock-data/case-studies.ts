@@ -1,24 +1,6 @@
-export type CaseDifficulty = "Pemula" | "Menengah" | "Lanjutan";
+import type { CaseStudy } from "@/types/case-study";
 
-export interface CaseStudy {
-  id: string;
-  title: string;
-  slug: string;
-  description: string;
-  category: string;
-  difficulty: CaseDifficulty;
-  author: string;
-  publishedAt: string;
-  estimatedDuration: number;
-  background: string;
-  caseDescription: string;
-  supportingData: string[];
-  riskFactors: string[];
-  analysisQuestions: string[];
-  discussion: string;
-  recommendations: string[];
-  references: string[];
-}
+export type { CaseDifficulty, CaseStudy } from "@/types/case-study";
 
 export const caseStudyCategories = [
   "Pertumbuhan Anak",

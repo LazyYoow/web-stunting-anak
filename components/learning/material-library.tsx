@@ -308,7 +308,7 @@ export function MaterialLibrary() {
                 <h2 className="mt-4 font-heading text-lg font-semibold leading-6 text-foreground">
                   <Link
                     className="rounded-sm transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    href={`/learning-material/${material.id}`}
+                    href={`/learning-material/${material.slug}`}
                   >
                     {material.title}
                   </Link>
@@ -337,7 +337,7 @@ export function MaterialLibrary() {
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <Link
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-semibold text-primary transition-colors hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    href={`/learning-material/${material.id}`}
+                    href={`/learning-material/${material.slug}`}
                   >
                     Baca materi
                     <ArrowRight aria-hidden="true" className="size-4" />

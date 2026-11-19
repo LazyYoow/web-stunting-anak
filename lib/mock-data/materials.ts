@@ -1,28 +1,10 @@
-export type MaterialCategory =
-  | "Dasar Stunting"
-  | "Faktor Penyebab"
-  | "Antropometri"
-  | "Gizi dan Nutrisi"
-  | "Pencegahan"
-  | "Penanganan";
+import type { LearningMaterial, MaterialCategory } from "@/types/learning-material";
 
-export type MaterialDocumentType = "PDF" | "Artikel";
-
-export interface LearningMaterial {
-  author: string;
-  category: string;
-  description: string;
-  documentType: MaterialDocumentType;
-  fileName?: string;
-  fileSize?: string;
-  fileUrl?: string;
-  id: string;
-  publishedAt: string;
-  readingDuration: number;
-  summary: string[];
-  title: string;
-  fullDescription: string;
-}
+export type {
+  LearningMaterial,
+  MaterialCategory,
+  MaterialDocumentType,
+} from "@/types/learning-material";
 
 export const materialCategories: MaterialCategory[] = [
   "Dasar Stunting",
@@ -36,6 +18,7 @@ export const materialCategories: MaterialCategory[] = [
 export const learningMaterials: LearningMaterial[] = [
   {
     id: "pengantar-stunting",
+    slug: "pengantar-stunting",
     title: "Pengantar Stunting",
     description:
       "Mengenal konsep stunting, dampaknya, serta pentingnya pendekatan yang berpusat pada anak dan keluarga.",
@@ -57,6 +40,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "faktor-risiko-stunting",
+    slug: "faktor-risiko-stunting",
     title: "Faktor Risiko Stunting",
     description:
       "Tinjauan faktor yang saling berkaitan pada tingkat individu, keluarga, lingkungan, dan layanan.",
@@ -75,6 +59,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "antropometri-anak",
+    slug: "antropometri-anak",
     title: "Antropometri Anak",
     description:
       "Pengenalan prinsip pengukuran antropometri dan pentingnya prosedur yang konsisten.",
@@ -93,6 +78,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "gizi-seimbang-anak",
+    slug: "gizi-seimbang-anak",
     title: "Gizi Seimbang pada Anak",
     description:
       "Prinsip pemenuhan gizi anak melalui pilihan pangan beragam dan praktik makan yang responsif.",
@@ -111,6 +97,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "pencegahan-stunting",
+    slug: "pencegahan-stunting",
     title: "Pencegahan Stunting",
     description:
       "Mengenal upaya promotif dan preventif yang melibatkan keluarga serta komunitas.",
@@ -129,6 +116,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "pemantauan-pertumbuhan",
+    slug: "pemantauan-pertumbuhan",
     title: "Pemantauan Pertumbuhan Anak",
     description:
       "Memahami tujuan pemantauan berkala dan cara menyampaikan informasi secara bertanggung jawab.",
@@ -147,6 +135,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "1000-hari-pertama",
+    slug: "1000-hari-pertama",
     title: "Dukungan pada 1.000 Hari Pertama Kehidupan",
     description:
       "Ringkasan dukungan kesehatan dan pengasuhan sejak masa kehamilan hingga awal kehidupan anak.",
@@ -165,6 +154,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "sanitasi-lingkungan",
+    slug: "sanitasi-lingkungan",
     title: "Sanitasi Lingkungan dan Kesehatan Anak",
     description:
       "Mengenal kaitan lingkungan sehat, kebersihan, dan dukungan tumbuh kembang anak.",
@@ -183,6 +173,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "komunikasi-keluarga",
+    slug: "komunikasi-keluarga",
     title: "Komunikasi Edukatif dengan Keluarga",
     description:
       "Strategi percakapan empatik untuk mendukung keluarga dalam memahami tumbuh kembang anak.",
@@ -201,6 +192,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "pemberian-makan-responsif",
+    slug: "pemberian-makan-responsif",
     title: "Praktik Pemberian Makan Responsif",
     description:
       "Pengenalan suasana makan yang positif dan respons terhadap isyarat anak.",
@@ -219,6 +211,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "kolaborasi-layanan",
+    slug: "kolaborasi-layanan",
     title: "Kolaborasi Layanan untuk Tumbuh Kembang",
     description:
       "Contoh kolaborasi tenaga kesehatan, kader, dan keluarga dalam pendampingan anak.",
@@ -237,6 +230,7 @@ export const learningMaterials: LearningMaterial[] = [
   },
   {
     id: "edukasi-komunitas",
+    slug: "edukasi-komunitas",
     title: "Merancang Edukasi Kesehatan di Komunitas",
     description:
       "Langkah awal merancang kegiatan edukasi yang relevan dengan kebutuhan komunitas.",

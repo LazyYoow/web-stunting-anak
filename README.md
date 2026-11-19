@@ -37,6 +37,25 @@ records referenced by screenings are protected from deletion; conversations,
 messages, and reviews cascade only when their parent screening is deleted.
 No seed data or real child records are included.
 
+## Phase 7B.1 — Identity mapping
+
+The identity crosswalk maps known demo accounts and existing mock child,
+screening, review, material, and case-study identifiers to stable UUID targets.
+The mappings do not insert or assert database rows. Email remains a login lookup
+key; only resolved UUIDs are intended for foreign keys. Unmatched student
+aliases and author names remain explicitly unresolved rather than being matched
+by display name.
+
+Legacy IDs and route slugs remain in use by the frontend. Database types are
+inferred from Drizzle schema so UUID columns, nullable author references, and
+timestamps remain aligned. Learning materials and case studies use unique
+database slugs; display author names are snapshots and do not substitute for
+author UUIDs. Case analyses in React state remain scoped by student and case.
+
+The Phase 7B.2 migration adds material slugs and nullable author references
+without being applied to MySQL. Existing material slugs are backfilled from
+known crosswalk entries or a stable title-and-ID fallback.
+
 ## Getting Started
 
 First, run the development server:

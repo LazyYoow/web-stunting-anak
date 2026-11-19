@@ -1,12 +1,19 @@
+import type { DatabaseUuid } from "@/types/identity";
+
 export const userRoles = ["admin", "dosen", "mahasiswa"] as const;
 
 export type UserRole = (typeof userRoles)[number];
 
-export type DemoUser = {
+export type UserIdentity = {
+  id: DatabaseUuid;
+  legacyId?: string;
   email: string;
-  initials: string;
   name: string;
   role: UserRole;
+};
+
+export type DemoUser = UserIdentity & {
+  initials: string;
   roleLabel: string;
 };
 

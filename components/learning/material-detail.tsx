@@ -32,11 +32,11 @@ function formatDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
-export function MaterialDetail({ id }: { id: string }) {
+export function MaterialDetail({ slug }: { slug: string }) {
   const router = useRouter();
   const { materials, updateMaterial, deleteMaterial } = useMaterials();
   const { user } = useAuth();
-  const material = materials.find((item) => item.id === id);
+  const material = materials.find((item) => item.slug === slug);
   const canManageMaterials = user?.role === "admin" || user?.role === "dosen";
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -59,13 +59,15 @@ export function MaterialDetail({ id }: { id: string }) {
     );
   }
 
+  const currentMaterial = material;
+
   function saveMaterial(values: MaterialFormValues) {
-    updateMaterial(id, values);
+    updateMaterial(currentMaterial.id, values);
     setIsEditOpen(false);
   }
 
   function confirmDelete() {
-    deleteMaterial(id);
+    deleteMaterial(currentMaterial.id);
     router.push("/learning-material");
   }
 

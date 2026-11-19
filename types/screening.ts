@@ -8,6 +8,7 @@ export type ScreeningReviewStatus =
   | "revision_requested";
 
 export interface ChildProfile {
+  /** Legacy frontend key; database child records use a UUID `id`. */
   id: string;
   code: string;
   name: string;
@@ -18,9 +19,13 @@ export interface ChildProfile {
 export type NewChildProfile = Omit<ChildProfile, "id">;
 
 export interface ScreeningRecord {
+  /** Legacy frontend key; database records use a UUID `id`. */
   id: string;
+  /** Legacy child key. Resolve it through the child-code identity mapping. */
   childId: string;
+  /** Legacy email/alias in mock data; database records use a UUID. */
   studentId: string;
+  /** Display-only value retained by the mock workflow. */
   studentName: string;
   examinationDate: string;
   weight: number; // kg
@@ -38,9 +43,13 @@ export interface ScreeningRecord {
 }
 
 export interface ScreeningReview {
+  /** Legacy frontend key; database reviews use a UUID `id`. */
   id: string;
+  /** Legacy screening key; database reviews use a UUID. */
   screeningId: string;
+  /** Legacy email in mock data; database reviews use a UUID. */
   lecturerId: string;
+  /** Display-only value retained by the mock workflow. */
   lecturerName: string;
   feedback: string;
   riskFactorFeedback: string;
@@ -62,3 +71,12 @@ export type NewScreeningRecord = Omit<
 >;
 
 export type ScreeningRecordUpdate = Partial<NewScreeningRecord>;
+
+export type {
+  DatabaseChild,
+  DatabaseScreeningRecord,
+  DatabaseScreeningReview,
+  NewDatabaseChild,
+  NewDatabaseScreeningRecord,
+  NewDatabaseScreeningReview,
+} from "@/types/database";

@@ -4,9 +4,8 @@ import {
   mysqlTable,
   text,
   uniqueIndex,
-  varchar,
 } from "drizzle-orm/mysql-core";
-import { idColumn, timestamps } from "./common";
+import { idColumn, timestamps, uuidColumn } from "./common";
 import { screeningRecords } from "./screenings";
 import { users } from "./users";
 
@@ -14,10 +13,10 @@ export const screeningReviews = mysqlTable(
   "screening_reviews",
   {
     id: idColumn(),
-    screeningId: varchar("screening_id", { length: 36 })
+    screeningId: uuidColumn("screening_id")
       .notNull()
       .references(() => screeningRecords.id, { onDelete: "cascade" }),
-    lecturerId: varchar("lecturer_id", { length: 36 })
+    lecturerId: uuidColumn("lecturer_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     feedback: text("feedback").notNull(),
