@@ -1,0 +1,53 @@
+import "server-only";
+
+import { db } from "@/lib/db";
+import type { MySqlDatabase } from "@/lib/repositories/mysql/shared";
+import { createMysqlRepositories } from "@/lib/repositories/mysql";
+import { AIService } from "./ai.service";
+import { CaseStudiesService } from "./case-studies.service";
+import { ChildrenService } from "./children.service";
+import { LearningMaterialsService } from "./learning-materials.service";
+import { ScreeningReviewsService } from "./reviews.service";
+import { ScreeningsService } from "./screenings.service";
+import { UsersService } from "./users.service";
+
+export function createServices(database: MySqlDatabase = db) {
+  const repositories = createMysqlRepositories(database);
+
+  return {
+    users: new UsersService(repositories.users),
+    children: new ChildrenService(
+      repositories.children,
+      repositories.screenings,
+      repositories.users,
+    ),
+    screenings: new ScreeningsService(
+      repositories.screenings,
+      repositories.children,
+      repositories.users,
+      repositories.assignments,
+    ),
+    ai: new AIService(
+      repositories.ai,
+      repositories.screenings,
+      repositories.children,
+      repositories.users,
+      repositories.assignments,
+    ),
+    reviews: new ScreeningReviewsService(
+      repositories.reviews,
+      repositories.screenings,
+      repositories.users,
+      repositories.assignments,
+    ),
+    learningMaterials: new LearningMaterialsService(
+      repositories.learningMaterials,
+      repositories.users,
+    ),
+    caseStudies: new CaseStudiesService(
+      repositories.caseStudies,
+      repositories.users,
+      repositories.assignments,
+    ),
+  };
+}

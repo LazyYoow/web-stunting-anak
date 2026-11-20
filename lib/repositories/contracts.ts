@@ -1,0 +1,257 @@
+import type {
+  DatabaseAIConversation,
+  DatabaseAIMessage,
+  DatabaseCaseStudy,
+  DatabaseChild,
+  DatabaseLearningMaterial,
+  DatabaseScreeningRecord,
+  DatabaseScreeningReview,
+  DatabaseStudentCaseAnalysis,
+  DatabaseUser,
+} from "@/types/database";
+import type { DatabaseUuid } from "@/types/identity";
+import type { UserRole } from "@/types/user";
+
+export type PageRequest = {
+  limit: number;
+  offset: number;
+};
+
+export type PageResult<T> = {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type UserRecord = Pick<DatabaseUser, "id" | "name" | "email" | "role">;
+
+export type NewChildRecord = Omit<
+  DatabaseChild,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type ChildRecordUpdate = Partial<Omit<NewChildRecord, "childCode">>;
+
+export type NewScreeningRecord = Omit<
+  DatabaseScreeningRecord,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type ScreeningRecordUpdate = Partial<
+  Omit<NewScreeningRecord, "childId" | "studentId">
+>;
+export type ScreeningListFilters = {
+  childId?: DatabaseUuid;
+  studentId?: DatabaseUuid;
+  studentIds?: readonly DatabaseUuid[];
+  reviewStatus?: DatabaseScreeningRecord["reviewStatus"];
+  fromDate?: string;
+  toDate?: string;
+};
+
+export type NewAIConversation = Omit<
+  DatabaseAIConversation,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type AIConversationUpdate = Partial<
+  Pick<DatabaseAIConversation, "title" | "contextSummary">
+>;
+export type NewAIMessage = Omit<DatabaseAIMessage, "id" | "createdAt">;
+
+export type NewScreeningReview = Omit<
+  DatabaseScreeningReview,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type ScreeningReviewUpdate = Partial<
+  Omit<NewScreeningReview, "screeningId" | "lecturerId">
+>;
+
+export type NewLearningMaterial = Omit<
+  DatabaseLearningMaterial,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type LearningMaterialUpdate = Partial<
+  Omit<NewLearningMaterial, "slug" | "authorId" | "authorName">
+>;
+export type LearningMaterialFilters = {
+  category?: string;
+  authorId?: DatabaseUuid;
+  search?: string;
+};
+
+export type NewCaseStudy = Omit<
+  DatabaseCaseStudy,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type CaseStudyUpdate = Partial<
+  Omit<NewCaseStudy, "slug" | "authorId" | "authorName">
+>;
+export type CaseStudyFilters = {
+  authorId?: DatabaseUuid;
+  category?: string;
+  difficulty?: DatabaseCaseStudy["difficulty"];
+  status?: DatabaseCaseStudy["status"];
+  search?: string;
+};
+
+export type NewStudentCaseAnalysis = Omit<
+  DatabaseStudentCaseAnalysis,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type StudentCaseAnalysisUpdate = Pick<
+  NewStudentCaseAnalysis,
+  "answers" | "reflection" | "status"
+>;
+export type StudentCaseAnalysisFilters = {
+  studentId?: DatabaseUuid;
+  studentIds?: readonly DatabaseUuid[];
+};
+
+export interface UserRepository {
+  findById(id: DatabaseUuid): Promise<UserRecord | undefined>;
+  findByEmail(email: string): Promise<UserRecord | undefined>;
+  findByIds(ids: readonly DatabaseUuid[]): Promise<UserRecord[]>;
+  listByRole(
+    role: UserRole,
+    page: PageRequest,
+  ): Promise<PageResult<UserRecord>>;
+}
+
+export interface LecturerStudentAssignmentRepository {
+  findStudentIdsByLecturer(
+    lecturerId: DatabaseUuid,
+  ): Promise<DatabaseUuid[]>;
+  exists(
+    lecturerId: DatabaseUuid,
+    studentId: DatabaseUuid,
+  ): Promise<boolean>;
+}
+
+export interface ChildRepository {
+  findById(id: DatabaseUuid): Promise<DatabaseChild | undefined>;
+  findByChildCode(childCode: string): Promise<DatabaseChild | undefined>;
+  list(
+    page: PageRequest,
+    search?: string,
+  ): Promise<PageResult<DatabaseChild>>;
+  create(input: NewChildRecord): Promise<DatabaseChild>;
+  update(
+    id: DatabaseUuid,
+    input: ChildRecordUpdate,
+  ): Promise<DatabaseChild | undefined>;
+  delete(id: DatabaseUuid): Promise<boolean>;
+}
+
+export interface ScreeningRepository {
+  findById(id: DatabaseUuid): Promise<DatabaseScreeningRecord | undefined>;
+  list(
+    filters: ScreeningListFilters,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseScreeningRecord>>;
+  existsByChildId(childId: DatabaseUuid): Promise<boolean>;
+  create(input: NewScreeningRecord): Promise<DatabaseScreeningRecord>;
+  update(
+    id: DatabaseUuid,
+    input: ScreeningRecordUpdate,
+  ): Promise<DatabaseScreeningRecord | undefined>;
+  delete(id: DatabaseUuid): Promise<boolean>;
+}
+
+export interface AIRepository {
+  findConversationById(
+    id: DatabaseUuid,
+  ): Promise<DatabaseAIConversation | undefined>;
+  listConversationsByOwner(
+    ownerId: DatabaseUuid,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseAIConversation>>;
+  listConversationsByScreening(
+    screeningId: DatabaseUuid,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseAIConversation>>;
+  createConversation(
+    input: NewAIConversation,
+  ): Promise<DatabaseAIConversation>;
+  updateConversation(
+    id: DatabaseUuid,
+    input: AIConversationUpdate,
+  ): Promise<DatabaseAIConversation | undefined>;
+  deleteConversation(id: DatabaseUuid): Promise<boolean>;
+  listMessages(
+    conversationId: DatabaseUuid,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseAIMessage>>;
+  createMessage(input: NewAIMessage): Promise<DatabaseAIMessage>;
+}
+
+export interface ScreeningReviewRepository {
+  findById(id: DatabaseUuid): Promise<DatabaseScreeningReview | undefined>;
+  findByScreeningAndLecturer(
+    screeningId: DatabaseUuid,
+    lecturerId: DatabaseUuid,
+  ): Promise<DatabaseScreeningReview | undefined>;
+  listByScreening(
+    screeningId: DatabaseUuid,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseScreeningReview>>;
+  listByLecturer(
+    lecturerId: DatabaseUuid,
+    page: PageRequest,
+    studentIds?: readonly DatabaseUuid[],
+  ): Promise<PageResult<DatabaseScreeningReview>>;
+  create(input: NewScreeningReview): Promise<DatabaseScreeningReview>;
+  update(
+    id: DatabaseUuid,
+    input: ScreeningReviewUpdate,
+  ): Promise<DatabaseScreeningReview | undefined>;
+  delete(id: DatabaseUuid): Promise<boolean>;
+}
+
+export interface LearningMaterialRepository {
+  findById(id: DatabaseUuid): Promise<DatabaseLearningMaterial | undefined>;
+  findBySlug(slug: string): Promise<DatabaseLearningMaterial | undefined>;
+  list(
+    filters: LearningMaterialFilters,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseLearningMaterial>>;
+  create(input: NewLearningMaterial): Promise<DatabaseLearningMaterial>;
+  update(
+    id: DatabaseUuid,
+    input: LearningMaterialUpdate,
+  ): Promise<DatabaseLearningMaterial | undefined>;
+  delete(id: DatabaseUuid): Promise<boolean>;
+}
+
+export interface CaseStudyRepository {
+  findById(id: DatabaseUuid): Promise<DatabaseCaseStudy | undefined>;
+  findBySlug(slug: string): Promise<DatabaseCaseStudy | undefined>;
+  list(
+    filters: CaseStudyFilters,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseCaseStudy>>;
+  create(input: NewCaseStudy): Promise<DatabaseCaseStudy>;
+  update(
+    id: DatabaseUuid,
+    input: CaseStudyUpdate,
+  ): Promise<DatabaseCaseStudy | undefined>;
+  delete(id: DatabaseUuid): Promise<boolean>;
+  findAnalysisById(
+    id: DatabaseUuid,
+  ): Promise<DatabaseStudentCaseAnalysis | undefined>;
+  findAnalysisByStudentAndCase(
+    studentId: DatabaseUuid,
+    caseStudyId: DatabaseUuid,
+  ): Promise<DatabaseStudentCaseAnalysis | undefined>;
+  listAnalysesByCase(
+    caseStudyId: DatabaseUuid,
+    filters: StudentCaseAnalysisFilters,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseStudentCaseAnalysis>>;
+  listAnalysesByStudent(
+    studentId: DatabaseUuid,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseStudentCaseAnalysis>>;
+  createOrUpdateAnalysis(
+    input: NewStudentCaseAnalysis,
+  ): Promise<DatabaseStudentCaseAnalysis>;
+  hasAnalyses(caseStudyId: DatabaseUuid): Promise<boolean>;
+}

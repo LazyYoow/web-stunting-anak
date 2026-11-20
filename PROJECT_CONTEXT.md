@@ -20,10 +20,11 @@ Project Stakeholders:
 Frontend Phase 1–6E menggunakan mock data dan React State. PHASE 7A menyiapkan
 fondasi MySQL dan Drizzle ORM. PHASE 7B.1 menambahkan pemetaan identitas UUID
 stabil. PHASE 7B.2 menyelaraskan schema dan tipe data sambil mempertahankan
-mock data serta React Provider.
+mock data serta React Provider. PHASE 7B.3 menyiapkan kontrak repository dan
+service server-side tanpa mengalihkan halaman dari mock data.
 
 Database belum menjadi sumber data halaman. Jangan membuat API, CRUD,
-autentikasi produksi, atau layanan eksternal sebelum fase berikutnya.
+autentikasi produksi, atau layanan eksternal sebelum fase integrasi yang sesuai.
 
 ### 3. Technology Stack
 
@@ -240,9 +241,31 @@ Ask before making major architectural changes.
 
 ### 14. Current Development Phase
 
-PHASE 7B.2 – SCHEMA & DATA MODEL ALIGNMENT
+PHASE 7B.3 – REPOSITORY & SERVICE LAYER
 
-The current scope aligns Drizzle schema and database types with stable UUID
-identity mappings while keeping mock data and React Context active. Schema
-migrations may be generated but must not be applied to MySQL. Repository and
-service layers, API integration, and CRUD belong to a later phase.
+Repository contracts, MySQL/Drizzle adapters, validation, and role/ownership
+checks may be prepared as an internal server-side foundation. Keep existing
+mock data and React Providers active. Do not add API routes, Server Actions,
+database authentication, or apply migrations during this phase.
+
+### 15. Repository & Service Layer Boundaries
+
+- Server-side repositories and services are marked `server-only`; they must
+  not be imported by Client Components.
+- Service `actorId` values must come from a trusted server-side identity
+  boundary. The browser demo authentication provider is not proof of identity
+  or authorization and must not be passed through directly by a future API.
+- The current `children` schema has no student/owner relation. Child management
+  and screening creation therefore remain administrator-only until ownership
+  rules are designed and represented in the schema.
+- Unresolved mock identities must remain unresolved. No mock-to-database
+  adapter may invent users or discard records that lack a UUID mapping.
+- Screening deletion cascades to its AI conversations and reviews; conversation
+  deletion cascades to messages. Services require explicit deletion
+  confirmation for these dependent records.
+- `screening_reviews.status` is not aggregated into
+  `screening_records.review_status`; a multi-reviewer aggregation rule has not
+  been defined.
+- Existing UI providers and mock workflows remain the active data source until
+  a later integration phase establishes a trusted server session and migrates
+  modules individually.
