@@ -1,12 +1,6 @@
 import { databaseUuid } from "@/types/identity";
 import { isUserRole, type DemoUser, type UserRole } from "@/types/user";
 
-type MockCredential = {
-  email: string;
-  password: string;
-  role: UserRole;
-};
-
 export const mockUsersByRole: Record<UserRole, DemoUser> = {
   admin: {
     id: databaseUuid("06c4367f-d1f9-5b0b-8f12-fb685d4b6f0b"),
@@ -33,29 +27,6 @@ export const mockUsersByRole: Record<UserRole, DemoUser> = {
     roleLabel: "Mahasiswa",
   },
 };
-
-const mockCredentials: MockCredential[] = [
-  { email: "admin@example.com", password: "password123", role: "admin" },
-  { email: "dosen@example.com", password: "password123", role: "dosen" },
-  {
-    email: "mahasiswa@example.com",
-    password: "password123",
-    role: "mahasiswa",
-  },
-];
-
-export function authenticateDemoUser(
-  email: string,
-  password: string,
-): DemoUser | null {
-  const credentials = mockCredentials.find(
-    (candidate) =>
-      candidate.email === email.trim().toLowerCase() &&
-      candidate.password === password,
-  );
-
-  return credentials ? mockUsersByRole[credentials.role] : null;
-}
 
 export function normalizeDemoUser(value: unknown): DemoUser | null {
   if (typeof value !== "object" || value === null) {

@@ -6,10 +6,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  authenticateDemoUser,
-  normalizeDemoUser,
-} from "@/lib/mock-data/users";
+import { authenticateDemoUser, isDemoLoginEnabled } from "@/lib/mock-data/demo-auth";
+import { normalizeDemoUser } from "@/lib/mock-data/users";
 import type { DemoUser } from "@/types/user";
 
 const AUTH_STORAGE_KEY = "stuntedu:demo-user";
@@ -63,6 +61,10 @@ function readStoredUser(storage: Storage): DemoUser | null {
 }
 
 function readClientSnapshot(): AuthSnapshot {
+  if (!isDemoLoginEnabled()) {
+    return { isLoading: false, user: null };
+  }
+
   return {
     isLoading: false,
     user:
@@ -125,6 +127,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     rememberMe: boolean,
   ): DemoUser | null {
+    if (!isDemoLoginEnabled()) {
+      return null;
+    }
+
     const authenticatedUser = authenticateDemoUser(email, password);
     if (!authenticatedUser) {
       return null;

@@ -241,12 +241,11 @@ Ask before making major architectural changes.
 
 ### 14. Current Development Phase
 
-PHASE 7B.3 – REPOSITORY & SERVICE LAYER
+PHASE 7B.4.0.1 – MIGRATION PREPARATION & DEMO CREDENTIAL SAFETY
 
-Repository contracts, MySQL/Drizzle adapters, validation, and role/ownership
-checks may be prepared as an internal server-side foundation. Keep existing
-mock data and React Providers active. Do not add API routes, Server Actions,
-database authentication, or apply migrations during this phase.
+Prepare and verify the pending Drizzle migration and remove demo passwords
+from source data. Keep mock data and React Providers active. Do not apply
+migrations, add database authentication, or integrate frontend modules.
 
 ### 15. Repository & Service Layer Boundaries
 
@@ -269,3 +268,7 @@ database authentication, or apply migrations during this phase.
 - Existing UI providers and mock workflows remain the active data source until
   a later integration phase establishes a trusted server session and migrates
   modules individually.
+- Demo login credentials belong only in the ignored
+  `.env.development.local` file. The development demo password is exposed to
+  the local browser by design and is not an authentication security boundary.
+  Demo login and stored demo sessions must be disabled outside development.
