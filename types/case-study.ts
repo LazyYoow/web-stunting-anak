@@ -1,4 +1,7 @@
 export type CaseDifficulty = "Pemula" | "Menengah" | "Lanjutan";
+export type CaseStudySource = "database" | "mock";
+
+export const caseStudyPageSize = 6;
 
 export interface CaseStudy {
   /** Legacy frontend key; database records use a UUID `id` and this `slug`. */

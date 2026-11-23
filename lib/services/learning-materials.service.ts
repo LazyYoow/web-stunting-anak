@@ -64,6 +64,28 @@ export class LearningMaterialsService {
     );
   }
 
+  async listCatalog(
+    filters: LearningMaterialFilters = {},
+    page?: Partial<PageRequest>,
+  ) {
+    return this.materials.list(
+      normalizeFilters(filters),
+      normalizePage(page),
+    );
+  }
+
+  async listCatalogCategories() {
+    return this.materials.listCategories();
+  }
+
+  async getCatalogSummary() {
+    return this.materials.getSummary();
+  }
+
+  async findCatalogBySlug(slug: string) {
+    return this.materials.findBySlug(requireSlug(slug));
+  }
+
   async getById(actorId: string, materialId: string) {
     await this.access.requireActor(actorId);
     const material = await this.materials.findById(
@@ -161,6 +183,9 @@ function normalizeFilters(
   const normalized: LearningMaterialFilters = {};
   if (filters.category !== undefined) {
     normalized.category = requireText(filters.category, "category", 100);
+  }
+  if (filters.documentType !== undefined) {
+    normalized.documentType = requireDocumentType(filters.documentType);
   }
   if (filters.authorId !== undefined) {
     normalized.authorId = requireUuid(filters.authorId, "authorId");

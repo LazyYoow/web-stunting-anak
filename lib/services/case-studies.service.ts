@@ -75,6 +75,24 @@ export class CaseStudiesService {
     return this.cases.list(normalized, normalizePage(page));
   }
 
+  async listPublishedCatalog(
+    filters: CaseStudyFilters = {},
+    page?: Partial<PageRequest>,
+  ) {
+    const normalized = normalizeCaseFilters(filters);
+    normalized.status = "published";
+    return this.cases.list(normalized, normalizePage(page));
+  }
+
+  async listPublishedCategories() {
+    return this.cases.listCategories("published");
+  }
+
+  async findPublishedBySlug(slug: string) {
+    const caseStudy = await this.cases.findBySlug(requireSlug(slug));
+    return caseStudy?.status === "published" ? caseStudy : undefined;
+  }
+
   async getById(actorId: string, caseStudyId: string) {
     const actor = await this.access.requireActor(actorId);
     const caseStudy = await this.findCaseStudyById(caseStudyId);

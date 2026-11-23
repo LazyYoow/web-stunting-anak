@@ -20,11 +20,9 @@ Project Stakeholders:
 Frontend Phase 1–6E menggunakan mock data dan React State. PHASE 7A menyiapkan
 fondasi MySQL dan Drizzle ORM. PHASE 7B.1 menambahkan pemetaan identitas UUID
 stabil. PHASE 7B.2 menyelaraskan schema dan tipe data sambil mempertahankan
-mock data serta React Provider. PHASE 7B.3 menyiapkan kontrak repository dan
-service server-side tanpa mengalihkan halaman dari mock data.
-
-Database belum menjadi sumber data halaman. Jangan membuat API, CRUD,
-autentikasi produksi, atau layanan eksternal sebelum fase integrasi yang sesuai.
+mock data serta React Provider. PHASE 7B.3 menyiapkan repository dan service
+server-side. PHASE 7B.4.1 mengintegrasikan pembacaan Learning Material dari
+MySQL secara bertahap; modul lain tetap menggunakan mock data.
 
 ### 3. Technology Stack
 
@@ -241,11 +239,14 @@ Ask before making major architectural changes.
 
 ### 14. Current Development Phase
 
-PHASE 7B.4.0.1 – MIGRATION PREPARATION & DEMO CREDENTIAL SAFETY
+PHASE 7B.4.2 – CASE STUDY READ INTEGRATION
 
-Prepare and verify the pending Drizzle migration and remove demo passwords
-from source data. Keep mock data and React Providers active. Do not apply
-migrations, add database authentication, or integrate frontend modules.
+Learning Material list and detail pages read from the selected server-side
+source. Database is the default source; `LEARNING_MATERIALS_SOURCE=mock`
+explicitly selects local fixtures. Database failures are shown as errors and
+must never silently fall back to mock data. Search, category/document-type
+filters, and pagination are server-side. The database is not written by the
+module while trusted server authentication is unavailable.
 
 ### 15. Repository & Service Layer Boundaries
 
@@ -272,3 +273,36 @@ migrations, add database authentication, or integrate frontend modules.
   `.env.development.local` file. The development demo password is exposed to
   the local browser by design and is not an authentication security boundary.
   Demo login and stored demo sessions must be disabled outside development.
+
+### 16. Learning Material Integration Boundary
+
+- Learning Material reads from MySQL in Phase 7B.4.1. Screening, AI
+  conversations, reviews, dashboards, users, and assignments remain on their
+  existing mock providers.
+- The list and detail routes query the selected source on the server. Slugs
+  remain the frontend URL identity; database records use UUIDs internally.
+- Create, update, and delete in the current UI modify only in-memory mock state.
+  The prepared server actions reject all requests until a trusted server
+  session and actor resolver exist.
+- PDF files are not uploaded or persisted by this integration. Existing mock
+  previews remain available; database file fields are metadata only and must
+  not contain temporary `blob:` URLs.
+
+### 17. Case Study Integration Boundary
+
+- `CASE_STUDIES_SOURCE=database|mock` explicitly selects the server source;
+  database is the default. Database errors are shown as errors and never fall
+  back silently to mock data.
+- Database list and detail reads are restricted to `published` cases. Search,
+  category/difficulty filters, and pagination run through the server-side
+  repository and service. URLs use the case slug; UUIDs remain database IDs.
+- Mock fixtures and local browser workflows remain available in mock mode.
+  In database mode, form changes and analysis remain temporary browser state;
+  they are not database operations.
+- Student analyses are not read from or written to MySQL until a trusted
+  server-side student identity is available. Browser role, student ID, author
+  name, and local storage are not trusted authorization data. Author names are
+  display snapshots only.
+- Create, update, delete, and analysis server actions reject requests while
+  trusted server authentication is unavailable. No schema or migration was
+  changed for this phase.

@@ -5,8 +5,15 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { useCaseStudies } from "@/components/case-studies/case-studies-provider";
 import { Button } from "@/components/ui/button";
 import type { CaseStudy } from "@/lib/mock-data/case-studies";
+import type { CaseStudySource } from "@/types/case-study";
 
-export function CaseStudyAnalysisForm({ study }: { study: CaseStudy }) {
+export function CaseStudyAnalysisForm({
+  source,
+  study,
+}: {
+  source: CaseStudySource;
+  study: CaseStudy;
+}) {
   const { user } = useAuth();
   const { getAnalysis, saveAnalysis } = useCaseStudies();
   const savedAnalysis =
@@ -47,7 +54,10 @@ export function CaseStudyAnalysisForm({ study }: { study: CaseStudy }) {
 
     saveAnalysis(study, user, answers, reflection.trim());
     setFeedback({
-      message: "Jawaban dan refleksi berhasil disimpan sementara di sesi ini.",
+      message:
+        source === "database"
+          ? "Jawaban dan refleksi tersimpan sementara di browser, tidak ke MySQL."
+          : "Jawaban dan refleksi berhasil disimpan sementara di sesi ini.",
       tone: "success",
     });
   }

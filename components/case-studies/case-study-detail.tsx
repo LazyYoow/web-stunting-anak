@@ -29,6 +29,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Modal } from "@/components/ui/modal";
+import type {
+  CaseStudy,
+  CaseStudySource,
+} from "@/types/case-study";
 
 function formatDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
@@ -38,11 +42,28 @@ function formatDate(value: string) {
   });
 }
 
-export function CaseStudyDetail({ slug }: { slug: string }) {
+export function CaseStudyDetail({
+  serverStudy,
+  slug,
+  source,
+}: {
+  serverStudy?: CaseStudy;
+  slug: string;
+  source: CaseStudySource;
+}) {
   const router = useRouter();
   const { user } = useAuth();
-  const { caseStudies, updateCaseStudy, deleteCaseStudy } = useCaseStudies();
-  const study = caseStudies.find((item) => item.slug === slug);
+  const {
+    caseStudies,
+    deletedCaseStudyIds,
+    updateCaseStudy,
+    deleteCaseStudy,
+  } = useCaseStudies();
+  const study =
+    caseStudies.find((item) => item.slug === slug) ??
+    (serverStudy && !deletedCaseStudyIds.includes(serverStudy.id)
+      ? serverStudy
+      : undefined);
   const canManage = user?.role === "admin" || user?.role === "dosen";
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -70,7 +91,7 @@ export function CaseStudyDetail({ slug }: { slug: string }) {
   const currentStudy = study;
 
   function saveStudy(values: CaseStudyFormValues) {
-    updateCaseStudy(currentStudy.id, values);
+    updateCaseStudy(currentStudy.id, values, currentStudy);
     setIsEditOpen(false);
   }
 
@@ -113,6 +134,10 @@ export function CaseStudyDetail({ slug }: { slug: string }) {
         eyebrow="Case Based Learning"
         title={study.title}
       />
+      <p className="-mt-5 text-xs text-muted-foreground">
+        Sumber data: {source === "database" ? "MySQL (published)" : "mock lokal"}.
+        Pengelolaan dan analisis tetap tersimpan sementara di browser.
+      </p>
 
       <Card className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-8">
         <Badge tone="primary">{study.category}</Badge>
@@ -127,7 +152,10 @@ export function CaseStudyDetail({ slug }: { slug: string }) {
         >
           {study.difficulty}
         </Badge>
-        <Meta icon={GraduationCap} label={study.author} />
+        <Meta
+          icon={GraduationCap}
+          label={study.author || "Penulis belum dicantumkan"}
+        />
         <Meta icon={CalendarDays} label={formatDate(study.publishedAt)} />
         <Meta icon={Clock3} label={`${study.estimatedDuration} menit`} />
       </Card>
@@ -192,9 +220,16 @@ export function CaseStudyDetail({ slug }: { slug: string }) {
             </h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               Jawaban disimpan sementara di sesi ini dan tidak dikirim ke server.
+              {source === "database"
+                ? " Data analisis MySQL belum dibaca atau ditulis karena sesi server tepercaya belum tersedia."
+                : ""}
             </p>
           </div>
-          <CaseStudyAnalysisForm key={`${study.id}-${user.id}`} study={study} />
+          <CaseStudyAnalysisForm
+            key={`${study.id}-${user.id}`}
+            source={source}
+            study={study}
+          />
         </Card>
       ) : null}
 

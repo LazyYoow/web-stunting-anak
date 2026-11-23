@@ -1,6 +1,15 @@
 import "server-only";
 
-import { and, asc, count, eq, like, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  like,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { learningMaterials } from "@/lib/db/schema";
 import type { DatabaseUuid } from "@/types/identity";
 import type {
@@ -44,6 +53,11 @@ export class MySqlLearningMaterialRepository
     if (filters.category) {
       conditions.push(eq(learningMaterials.category, filters.category));
     }
+    if (filters.documentType) {
+      conditions.push(
+        eq(learningMaterials.documentType, filters.documentType),
+      );
+    }
     if (filters.authorId) {
       conditions.push(eq(learningMaterials.authorId, filters.authorId));
     }
@@ -52,6 +66,8 @@ export class MySqlLearningMaterialRepository
         or(
           like(learningMaterials.title, `%${filters.search}%`),
           like(learningMaterials.description, `%${filters.search}%`),
+          like(learningMaterials.category, `%${filters.search}%`),
+          like(learningMaterials.authorName, `%${filters.search}%`),
         )!,
       );
     }
@@ -70,6 +86,34 @@ export class MySqlLearningMaterialRepository
         .from(learningMaterials)
         .where(where),
       page,
+    );
+  }
+
+  async listCategories() {
+    const rows = await executeQuery(
+      this.database
+        .selectDistinct({ category: learningMaterials.category })
+        .from(learningMaterials)
+        .orderBy(asc(learningMaterials.category))
+        .limit(100),
+    );
+    return rows.map(({ category }) => category);
+  }
+
+  async getSummary() {
+    const rows = await executeQuery(
+      this.database
+        .select({
+          totalMaterials: count(),
+          documents: count(learningMaterials.fileUrl),
+          categories: sql<number>`count(distinct ${learningMaterials.category})`.mapWith(
+            Number,
+          ),
+        })
+        .from(learningMaterials),
+    );
+    return (
+      rows[0] ?? { totalMaterials: 0, documents: 0, categories: 0 }
     );
   }
 

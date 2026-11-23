@@ -1,6 +1,8 @@
 import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import { CaseStudiesProvider } from "@/components/case-studies/case-studies-provider";
+import { caseStudies as mockCaseStudies } from "@/lib/mock-data/case-studies";
+import type { CaseStudySource } from "@/types/case-study";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -12,12 +14,20 @@ export default function CaseStudiesLayout({
 }: {
   children: ReactNode;
 }) {
+  const source: CaseStudySource =
+    process.env.CASE_STUDIES_SOURCE === "mock" ? "mock" : "database";
+
   return (
-    <div
-      className={`${inter.variable} min-h-full`}
-      style={{ fontFamily: "var(--font-inter), sans-serif" }}
+    <CaseStudiesProvider
+      initialCaseStudies={source === "mock" ? mockCaseStudies : []}
+      source={source}
     >
-      <CaseStudiesProvider>{children}</CaseStudiesProvider>
-    </div>
+      <div
+        className={`${inter.variable} min-h-full`}
+        style={{ fontFamily: "var(--font-inter), sans-serif" }}
+      >
+        {children}
+      </div>
+    </CaseStudiesProvider>
   );
 }

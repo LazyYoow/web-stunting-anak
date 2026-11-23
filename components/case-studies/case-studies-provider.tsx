@@ -8,11 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import {
-  caseStudies as initialCaseStudies,
   type CaseStudy,
-} from "@/lib/mock-data/case-studies";
+} from "@/types/case-study";
 import { resolveCaseStudySlug } from "@/lib/migrations/identity-mapping";
-import { databaseUuid } from "@/types/identity";
+import { databaseUuid, isDatabaseUuid } from "@/types/identity";
+import type { CaseStudySource } from "@/types/case-study";
 import type { StudentCaseAnalysis } from "@/types/student-case-analysis";
 import type { DemoUser } from "@/types/user";
 
@@ -25,8 +25,14 @@ function getAnalysisKey(caseStudyLegacyId: string, studentId: string) {
 type CaseStudiesContextValue = {
   analyses: Record<string, StudentCaseAnalysis>;
   caseStudies: CaseStudy[];
+  deletedCaseStudyIds: string[];
+  source: CaseStudySource;
   addCaseStudy: (values: CaseStudyFormValues) => CaseStudy;
-  updateCaseStudy: (id: string, values: CaseStudyFormValues) => void;
+  updateCaseStudy: (
+    id: string,
+    values: CaseStudyFormValues,
+    existingCaseStudy?: CaseStudy,
+  ) => void;
   deleteCaseStudy: (id: string) => void;
   getAnalysis: (
     caseStudyLegacyId: string,
@@ -42,8 +48,17 @@ type CaseStudiesContextValue = {
 
 const CaseStudiesContext = createContext<CaseStudiesContextValue | null>(null);
 
-export function CaseStudiesProvider({ children }: { children: ReactNode }) {
-  const [caseStudies, setCaseStudies] = useState(initialCaseStudies);
+export function CaseStudiesProvider({
+  children,
+  initialCaseStudies: providedCaseStudies,
+  source,
+}: {
+  children: ReactNode;
+  initialCaseStudies: CaseStudy[];
+  source: CaseStudySource;
+}) {
+  const [caseStudies, setCaseStudies] = useState(providedCaseStudies);
+  const [deletedCaseStudyIds, setDeletedCaseStudyIds] = useState<string[]>([]);
   const [analyses, setAnalyses] = useState<
     Record<string, StudentCaseAnalysis>
   >({});
@@ -52,6 +67,8 @@ export function CaseStudiesProvider({ children }: { children: ReactNode }) {
     () => ({
       analyses,
       caseStudies,
+      deletedCaseStudyIds,
+      source,
       getAnalysis(caseStudyLegacyId, studentId) {
         return analyses[getAnalysisKey(caseStudyLegacyId, studentId)];
       },
@@ -61,14 +78,28 @@ export function CaseStudiesProvider({ children }: { children: ReactNode }) {
         setCaseStudies((current) => [newCaseStudy, ...current]);
         return newCaseStudy;
       },
-      updateCaseStudy(id, values) {
-        setCaseStudies((current) =>
-          current.map((study) =>
-            study.id === id ? { ...study, ...values } : study,
-          ),
+      updateCaseStudy(id, values, existingCaseStudy) {
+        setDeletedCaseStudyIds((deleted) =>
+          deleted.filter((deletedId) => deletedId !== id),
         );
+        setCaseStudies((current) => {
+          const currentStudy = current.find((study) => study.id === id);
+          const study = currentStudy ?? existingCaseStudy;
+          if (!study) {
+            return current;
+          }
+          const updatedStudy = { ...study, ...values };
+          return currentStudy
+            ? current.map((item) => (item.id === id ? updatedStudy : item))
+            : [...current, updatedStudy];
+        });
       },
       deleteCaseStudy(id) {
+        if (source === "database" && !id.startsWith("kasus-")) {
+          setDeletedCaseStudyIds((deleted) =>
+            deleted.includes(id) ? deleted : [...deleted, id],
+          );
+        }
         setCaseStudies((current) => current.filter((study) => study.id !== id));
         setAnalyses((current) => {
           return Object.fromEntries(
@@ -85,15 +116,17 @@ export function CaseStudiesProvider({ children }: { children: ReactNode }) {
 
         const key = getAnalysisKey(study.id, student.id);
         const caseStudyResolution = resolveCaseStudySlug(study.slug);
+        const caseStudyId = isDatabaseUuid(study.id)
+          ? databaseUuid(study.id)
+          : caseStudyResolution.status === "mapped"
+            ? caseStudyResolution.databaseId
+            : null;
         const savedAt = new Date().toISOString();
         setAnalyses((current) => {
           const existing = current[key];
           const analysis: StudentCaseAnalysis = {
             id: existing?.id ?? databaseUuid(crypto.randomUUID()),
-            caseStudyId:
-              caseStudyResolution.status === "mapped"
-                ? caseStudyResolution.databaseId
-                : null,
+            caseStudyId,
             caseStudyLegacyId: study.id,
             studentId: student.id,
             studentName: student.name,
@@ -108,7 +141,7 @@ export function CaseStudiesProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [analyses, caseStudies],
+    [analyses, caseStudies, deletedCaseStudyIds, source],
   );
 
   return (

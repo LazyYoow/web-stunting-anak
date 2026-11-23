@@ -74,8 +74,14 @@ export type LearningMaterialUpdate = Partial<
 >;
 export type LearningMaterialFilters = {
   category?: string;
+  documentType?: DatabaseLearningMaterial["documentType"];
   authorId?: DatabaseUuid;
   search?: string;
+};
+export type LearningMaterialSummary = {
+  totalMaterials: number;
+  documents: number;
+  categories: number;
 };
 
 export type NewCaseStudy = Omit<
@@ -213,6 +219,8 @@ export interface LearningMaterialRepository {
     filters: LearningMaterialFilters,
     page: PageRequest,
   ): Promise<PageResult<DatabaseLearningMaterial>>;
+  listCategories(): Promise<string[]>;
+  getSummary(): Promise<LearningMaterialSummary>;
   create(input: NewLearningMaterial): Promise<DatabaseLearningMaterial>;
   update(
     id: DatabaseUuid,
@@ -224,6 +232,9 @@ export interface LearningMaterialRepository {
 export interface CaseStudyRepository {
   findById(id: DatabaseUuid): Promise<DatabaseCaseStudy | undefined>;
   findBySlug(slug: string): Promise<DatabaseCaseStudy | undefined>;
+  listCategories(
+    status?: DatabaseCaseStudy["status"],
+  ): Promise<string[]>;
   list(
     filters: CaseStudyFilters,
     page: PageRequest,

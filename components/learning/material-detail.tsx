@@ -22,6 +22,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import type {
+  LearningMaterial,
+  LearningMaterialSource,
+} from "@/types/learning-material";
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
@@ -32,11 +36,28 @@ function formatDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
-export function MaterialDetail({ slug }: { slug: string }) {
+export function MaterialDetail({
+  serverMaterial,
+  slug,
+  source,
+}: {
+  serverMaterial?: LearningMaterial;
+  slug: string;
+  source: LearningMaterialSource;
+}) {
   const router = useRouter();
-  const { materials, updateMaterial, deleteMaterial } = useMaterials();
+  const {
+    materials,
+    deletedMaterialIds,
+    updateMaterial,
+    deleteMaterial,
+  } = useMaterials();
   const { user } = useAuth();
-  const material = materials.find((item) => item.slug === slug);
+  const material =
+    materials.find((item) => item.slug === slug) ??
+    (serverMaterial && !deletedMaterialIds.includes(serverMaterial.id)
+      ? serverMaterial
+      : undefined);
   const canManageMaterials = user?.role === "admin" || user?.role === "dosen";
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -62,7 +83,7 @@ export function MaterialDetail({ slug }: { slug: string }) {
   const currentMaterial = material;
 
   function saveMaterial(values: MaterialFormValues) {
-    updateMaterial(currentMaterial.id, values);
+    updateMaterial(currentMaterial.id, values, currentMaterial);
     setIsEditOpen(false);
   }
 
@@ -103,6 +124,10 @@ export function MaterialDetail({ slug }: { slug: string }) {
         eyebrow="Detail materi pembelajaran"
         title={material.title}
       />
+      <p className="-mt-5 text-xs text-muted-foreground">
+        Sumber data: {source === "database" ? "MySQL" : "mock lokal"}. Perubahan
+        pada form hanya tersimpan sementara di browser.
+      </p>
 
       <Card>
         <div className="flex flex-wrap items-center gap-2">
@@ -118,7 +143,7 @@ export function MaterialDetail({ slug }: { slug: string }) {
         <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3 border-y border-border py-4 text-sm text-muted-foreground">
           <span className="inline-flex items-center gap-2">
             <Users aria-hidden="true" className="size-4 text-primary" />
-            {material.author}
+            {material.author || "Penulis belum ditentukan"}
           </span>
           <span className="inline-flex items-center gap-2">
             <CalendarDays aria-hidden="true" className="size-4 text-primary" />

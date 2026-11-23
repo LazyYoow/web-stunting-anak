@@ -1,5 +1,10 @@
 import { MaterialDetail } from "@/components/learning/material-detail";
+import {
+  getLearningMaterialBySlug,
+  getLearningMaterialSource,
+} from "@/lib/services/learning-material-catalog";
 import { learningMaterials } from "@/lib/mock-data/materials";
+import { notFound } from "next/navigation";
 
 export function generateStaticParams() {
   return learningMaterials.map(({ slug: id }) => ({ id }));
@@ -9,5 +14,15 @@ export default async function LearningMaterialDetailPage({
   params,
 }: PageProps<"/learning-material/[id]">) {
   const { id } = await params;
-  return <MaterialDetail slug={id} />;
+  const source = getLearningMaterialSource();
+  if (source === "mock") {
+    return <MaterialDetail slug={id} source={source} />;
+  }
+
+  const { material } = await getLearningMaterialBySlug(id);
+  if (!material && !id.startsWith("materi-")) {
+    notFound();
+  }
+
+  return <MaterialDetail serverMaterial={material} slug={id} source={source} />;
 }

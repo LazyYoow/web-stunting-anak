@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowLeft,
@@ -28,10 +29,30 @@ import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { useAuth } from "@/components/auth/auth-provider";
-import type { LearningMaterial } from "@/lib/mock-data/materials";
+import type {
+  LearningMaterial,
+  LearningMaterialSource,
+} from "@/types/learning-material";
 
-const pageSize = 6;
 const documentTypes = ["PDF", "Artikel"] as const;
+
+type MaterialLibraryProps = {
+  categories: string[];
+  category: string;
+  documentType: string;
+  page: number;
+  pageCount: number;
+  pageSize: number;
+  search: string;
+  serverMaterials: LearningMaterial[];
+  source: LearningMaterialSource;
+  summary: {
+    categories: number;
+    documents: number;
+    totalMaterials: number;
+  };
+  total: number;
+};
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
@@ -46,63 +67,177 @@ function formatCount(value: number) {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
-export function MaterialLibrary() {
-  const { materials, addMaterial, updateMaterial, deleteMaterial } =
-    useMaterials();
+export function MaterialLibrary({
+  categories: serverCategories,
+  category: initialCategory,
+  documentType: initialDocumentType,
+  page: serverPage,
+  pageCount: serverPageCount,
+  pageSize,
+  search: initialSearch,
+  serverMaterials,
+  source,
+  summary: serverSummary,
+  total: serverTotal,
+}: MaterialLibraryProps) {
+  const {
+    materials: localMaterials,
+    addMaterial,
+    deletedMaterialIds,
+    updateMaterial,
+    deleteMaterial,
+  } = useMaterials();
   const { user } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
   const canManageMaterials = user?.role === "admin" || user?.role === "dosen";
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("Semua kategori");
-  const [typeFilter, setTypeFilter] = useState("Semua tipe");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(initialSearch);
+  const [categoryFilter, setCategoryFilter] = useState(initialCategory);
+  const [typeFilter, setTypeFilter] = useState(initialDocumentType);
+  const [mockPage, setMockPage] = useState(serverPage);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingMaterial, setEditingMaterial] =
     useState<LearningMaterial | null>(null);
   const [deletingMaterial, setDeletingMaterial] =
     useState<LearningMaterial | null>(null);
 
-  const categories = useMemo(
-    () => [...new Set(materials.map((material) => material.category))].sort(),
-    [materials],
+  useEffect(
+    () => () => {
+      if (searchTimer.current) {
+        clearTimeout(searchTimer.current);
+      }
+    },
+    [],
   );
-  const filteredMaterials = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase("id-ID");
 
-    return materials.filter((material) => {
-      const matchesSearch =
-        !normalizedSearch ||
-        [
-          material.title,
-          material.description,
-          material.author,
-          material.category,
-        ].some((value) =>
-          value.toLocaleLowerCase("id-ID").includes(normalizedSearch),
+  const normalizedSearch = search.trim().toLocaleLowerCase("id-ID");
+  function matchesFilters(material: LearningMaterial) {
+    const matchesSearch =
+      !normalizedSearch ||
+      [
+        material.title,
+        material.description,
+        material.author,
+        material.category,
+      ].some((value) =>
+        value.toLocaleLowerCase("id-ID").includes(normalizedSearch),
+      );
+    const matchesCategory =
+      !categoryFilter ||
+      categoryFilter === "Semua kategori" ||
+      material.category === categoryFilter;
+    const matchesType =
+      !typeFilter ||
+      typeFilter === "Semua tipe" ||
+      material.documentType === typeFilter;
+
+    return matchesSearch && matchesCategory && matchesType;
+  }
+  const databaseMaterials = serverMaterials
+    .filter((material) => !deletedMaterialIds.includes(material.id))
+    .map(
+      (material) =>
+        localMaterials.find((localMaterial) => localMaterial.id === material.id) ??
+        material,
+    )
+    .filter(matchesFilters);
+  const databaseDrafts = localMaterials
+    .filter((material) => material.id.startsWith("materi-"))
+    .filter(matchesFilters);
+  const filteredMockMaterials = localMaterials.filter(matchesFilters);
+  const categories =
+    source === "mock"
+      ? [...new Set(localMaterials.map(({ category }) => category))].sort(
+          (left, right) => left.localeCompare(right, "id-ID"),
+        )
+      : [
+          ...new Set([
+            ...serverCategories,
+            ...localMaterials.map(({ category }) => category),
+          ]),
+        ].sort((left, right) => left.localeCompare(right, "id-ID"));
+  const summary =
+    source === "mock"
+      ? {
+          totalMaterials: localMaterials.length,
+          documents: localMaterials.filter(({ fileUrl }) => fileUrl).length,
+          categories: categories.length,
+        }
+      : serverSummary;
+  const total =
+    source === "mock"
+      ? filteredMockMaterials.length
+      : Math.max(
+          0,
+          serverTotal -
+            (serverMaterials.length - databaseMaterials.length) +
+            databaseDrafts.length,
         );
-      const matchesCategory =
-        categoryFilter === "Semua kategori" ||
-        material.category === categoryFilter;
-      const matchesType =
-        typeFilter === "Semua tipe" || material.documentType === typeFilter;
+  const pageCount =
+    source === "mock"
+      ? Math.max(1, Math.ceil(total / pageSize))
+      : serverPageCount;
+  const currentPage =
+    source === "mock" ? Math.min(mockPage, pageCount) : serverPage;
+  const visibleMaterials =
+    source === "mock"
+      ? filteredMockMaterials.slice(
+          (currentPage - 1) * pageSize,
+          currentPage * pageSize,
+        )
+      : [...databaseDrafts, ...databaseMaterials];
 
-      return matchesSearch && matchesCategory && matchesType;
-    });
-  }, [categoryFilter, materials, search, typeFilter]);
-  const pageCount = Math.max(1, Math.ceil(filteredMaterials.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const pagedMaterials = filteredMaterials.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
+  const firstVisiblePage = Math.max(
+    1,
+    Math.min(currentPage - 2, pageCount - 4),
   );
-  const availableDocuments = materials.filter(
-    (material) => material.fileUrl,
-  ).length;
-  const availableCategories = new Set(
-    materials.map((material) => material.category),
-  ).size;
+  const visiblePages = Array.from(
+    { length: Math.min(pageCount, 5) },
+    (_, index) => firstVisiblePage + index,
+  );
 
-  function resetPage() {
-    setPage(1);
+  function clearSearchTimer() {
+    if (searchTimer.current) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+  }
+
+  function updateRoute(overrides: {
+    category?: string;
+    documentType?: string;
+    page?: number;
+    search?: string;
+  }) {
+    clearSearchTimer();
+    const values = {
+      search,
+      category: categoryFilter,
+      documentType: typeFilter,
+      page: currentPage,
+      ...overrides,
+    };
+    if (source === "mock") {
+      setMockPage(values.page);
+    }
+    const params = new URLSearchParams();
+    if (values.search.trim()) {
+      params.set("q", values.search.trim());
+    }
+    if (values.category && values.category !== "Semua kategori") {
+      params.set("category", values.category);
+    }
+    if (values.documentType && values.documentType !== "Semua tipe") {
+      params.set("type", values.documentType);
+    }
+    if (values.page > 1) {
+      params.set("page", String(values.page));
+    }
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, {
+      scroll: false,
+    });
   }
 
   function openCreateForm() {
@@ -122,12 +257,14 @@ export function MaterialLibrary() {
 
   function saveMaterial(values: MaterialFormValues) {
     if (editingMaterial) {
-      updateMaterial(editingMaterial.id, values);
+      updateMaterial(editingMaterial.id, values, editingMaterial);
     } else {
       addMaterial(values);
     }
 
-    resetPage();
+    if (source === "mock") {
+      updateRoute({ page: 1 });
+    }
     closeForm();
   }
 
@@ -155,6 +292,10 @@ export function MaterialLibrary() {
         eyebrow="Pusat pembelajaran"
         title="Learning Material"
       />
+      <p className="-mt-5 text-xs text-muted-foreground">
+        Sumber data: {source === "database" ? "MySQL" : "mock lokal"}. Tambah,
+        edit, dan hapus masih hanya tersimpan sementara di browser.
+      </p>
 
       <section
         aria-label="Statistik materi"
@@ -165,21 +306,21 @@ export function MaterialLibrary() {
           icon={BookOpen}
           label="Total materi"
           tone="primary"
-          value={formatCount(materials.length)}
+          value={formatCount(summary.totalMaterials)}
         />
         <StatCard
           description="Dokumen yang bisa dibuka atau diunduh"
           icon={FileText}
           label="Dokumen tersedia"
           tone="secondary"
-          value={formatCount(availableDocuments)}
+          value={formatCount(summary.documents)}
         />
         <StatCard
           description="Topik pembelajaran yang tersedia"
           icon={FolderOpen}
           label="Kategori"
           tone="tertiary"
-          value={formatCount(availableCategories)}
+          value={formatCount(summary.categories)}
         />
       </section>
 
@@ -202,8 +343,13 @@ export function MaterialLibrary() {
             <Input
               label="Cari materi"
               onChange={(event) => {
-                setSearch(event.currentTarget.value);
-                resetPage();
+                const nextSearch = event.currentTarget.value;
+                setSearch(nextSearch);
+                clearSearchTimer();
+                searchTimer.current = setTimeout(
+                  () => updateRoute({ search: nextSearch, page: 1 }),
+                  300,
+                );
               }}
               placeholder="Judul, deskripsi, penulis..."
               value={search}
@@ -215,8 +361,9 @@ export function MaterialLibrary() {
             <select
               className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
               onChange={(event) => {
-                setCategoryFilter(event.currentTarget.value);
-                resetPage();
+                const nextCategory = event.currentTarget.value;
+                setCategoryFilter(nextCategory);
+                updateRoute({ category: nextCategory, page: 1 });
               }}
               value={categoryFilter}
             >
@@ -231,8 +378,9 @@ export function MaterialLibrary() {
             <select
               className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
               onChange={(event) => {
-                setTypeFilter(event.currentTarget.value);
-                resetPage();
+                const nextType = event.currentTarget.value;
+                setTypeFilter(nextType);
+                updateRoute({ documentType: nextType, page: 1 });
               }}
               value={typeFilter}
             >
@@ -247,7 +395,7 @@ export function MaterialLibrary() {
           <p aria-live="polite" className="text-muted-foreground">
             Menampilkan{" "}
             <span className="font-semibold text-foreground">
-              {formatCount(filteredMaterials.length)}
+              {formatCount(total)}
             </span>{" "}
             materi
           </p>
@@ -258,7 +406,12 @@ export function MaterialLibrary() {
                 setSearch("");
                 setCategoryFilter("Semua kategori");
                 setTypeFilter("Semua tipe");
-                resetPage();
+                updateRoute({
+                  search: "",
+                  category: "Semua kategori",
+                  documentType: "Semua tipe",
+                  page: 1,
+                });
               }}
               size="sm"
               variant="ghost"
@@ -269,12 +422,12 @@ export function MaterialLibrary() {
         </div>
       </Card>
 
-      {pagedMaterials.length > 0 ? (
+      {visibleMaterials.length > 0 ? (
         <section
           aria-label="Daftar materi pembelajaran"
           className="grid gap-4 lg:grid-cols-2"
         >
-          {pagedMaterials.map((material) => {
+          {visibleMaterials.map((material) => {
             const DocumentIcon =
               material.documentType === "PDF" ? FileText : BookOpen;
 
@@ -320,7 +473,7 @@ export function MaterialLibrary() {
                 <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <Users aria-hidden="true" className="size-3.5" />
-                    {material.author}
+                    {material.author || "Penulis belum ditentukan"}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarDays aria-hidden="true" className="size-3.5" />
@@ -383,7 +536,12 @@ export function MaterialLibrary() {
               setSearch("");
               setCategoryFilter("Semua kategori");
               setTypeFilter("Semua tipe");
-              resetPage();
+              updateRoute({
+                search: "",
+                category: "Semua kategori",
+                documentType: "Semua tipe",
+                page: 1,
+              });
             }}
             variant="outline"
           >
@@ -392,7 +550,7 @@ export function MaterialLibrary() {
         </Card>
       )}
 
-      {filteredMaterials.length > pageSize ? (
+      {total > pageSize ? (
         <nav
           aria-label="Navigasi halaman materi"
           className="flex flex-col items-center justify-between gap-3 border-t border-border pt-5 sm:flex-row"
@@ -404,36 +562,34 @@ export function MaterialLibrary() {
             <Button
               aria-label="Halaman sebelumnya"
               disabled={currentPage === 1}
-              onClick={() => setPage(currentPage - 1)}
+              onClick={() => updateRoute({ page: currentPage - 1 })}
               size="sm"
               variant="outline"
             >
               <ArrowLeft aria-hidden="true" className="size-4" />
               Sebelumnya
             </Button>
-            {Array.from({ length: pageCount }, (_, index) => index + 1).map(
-              (pageNumber) => (
-                <Button
-                  aria-current={currentPage === pageNumber ? "page" : undefined}
-                  aria-label={`Halaman ${pageNumber}`}
-                  className={
-                    currentPage === pageNumber
-                      ? "min-w-9 bg-primary text-primary-foreground hover:bg-primary/90"
-                      : "min-w-9"
-                  }
-                  key={pageNumber}
-                  onClick={() => setPage(pageNumber)}
-                  size="sm"
-                  variant={currentPage === pageNumber ? "primary" : "ghost"}
-                >
-                  {pageNumber}
-                </Button>
-              ),
-            )}
+            {visiblePages.map((pageNumber) => (
+              <Button
+                aria-current={currentPage === pageNumber ? "page" : undefined}
+                aria-label={`Halaman ${pageNumber}`}
+                className={
+                  currentPage === pageNumber
+                    ? "min-w-9 bg-primary text-primary-foreground hover:bg-primary/90"
+                    : "min-w-9"
+                }
+                key={pageNumber}
+                onClick={() => updateRoute({ page: pageNumber })}
+                size="sm"
+                variant={currentPage === pageNumber ? "primary" : "ghost"}
+              >
+                {pageNumber}
+              </Button>
+            ))}
             <Button
               aria-label="Halaman berikutnya"
               disabled={currentPage === pageCount}
-              onClick={() => setPage(currentPage + 1)}
+              onClick={() => updateRoute({ page: currentPage + 1 })}
               size="sm"
               variant="outline"
             >

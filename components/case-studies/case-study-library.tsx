@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,10 +29,28 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import {
   caseStudyCategories as defaultCategories,
-  type CaseStudy,
 } from "@/lib/mock-data/case-studies";
+import type {
+  CaseStudy,
+  CaseStudySource,
+} from "@/types/case-study";
 
-const PAGE_SIZE = 6;
+type CaseStudyLibraryProps = {
+  categories: string[];
+  category: string;
+  difficulty: string;
+  page: number;
+  pageCount: number;
+  pageSize: number;
+  search: string;
+  serverItems: CaseStudy[];
+  source: CaseStudySource;
+  summary: {
+    categories: number;
+    totalCases: number;
+  };
+  total: number;
+};
 
 function formatDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
@@ -41,62 +60,169 @@ function formatDate(value: string) {
   });
 }
 
-export function CaseStudyLibrary() {
+export function CaseStudyLibrary({
+  categories: serverCategories,
+  category: initialCategory,
+  difficulty: initialDifficulty,
+  page: serverPage,
+  pageCount: serverPageCount,
+  pageSize,
+  search: initialSearch,
+  serverItems,
+  source,
+  summary: serverSummary,
+  total: serverTotal,
+}: CaseStudyLibraryProps) {
   const { user } = useAuth();
-  const { caseStudies, addCaseStudy, updateCaseStudy, deleteCaseStudy } =
-    useCaseStudies();
+  const {
+    caseStudies: localCaseStudies,
+    deletedCaseStudyIds,
+    addCaseStudy,
+    updateCaseStudy,
+    deleteCaseStudy,
+  } = useCaseStudies();
+  const pathname = usePathname();
+  const router = useRouter();
   const canManage = user?.role === "admin" || user?.role === "dosen";
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [difficulty, setDifficulty] = useState("");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(initialSearch);
+  const [category, setCategory] = useState(initialCategory);
+  const [difficulty, setDifficulty] = useState(initialDifficulty);
+  const [mockPage, setMockPage] = useState(serverPage);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editing, setEditing] = useState<CaseStudy | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<CaseStudy | null>(null);
   const [notice, setNotice] = useState("");
-  const categories = useMemo(
-    () => [...new Set([...defaultCategories, ...caseStudies.map((item) => item.category)])].sort(),
-    [caseStudies],
+  useEffect(
+    () => () => {
+      if (searchTimer.current) {
+        clearTimeout(searchTimer.current);
+      }
+    },
+    [],
   );
 
-  const filteredStudies = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("id-ID");
-    return caseStudies.filter((study) => {
-      const matchesSearch =
-        !query ||
-        [study.title, study.description, study.category, study.author]
-          .join(" ")
-          .toLocaleLowerCase("id-ID")
-          .includes(query);
-      return (
-        matchesSearch &&
-        (!category || study.category === category) &&
-        (!difficulty || study.difficulty === difficulty)
-      );
+  const normalizedSearch = search.trim().toLocaleLowerCase("id-ID");
+  function matchesFilters(study: CaseStudy) {
+    const matchesSearch =
+      !normalizedSearch ||
+      [study.title, study.description, study.category, study.author]
+        .join(" ")
+        .toLocaleLowerCase("id-ID")
+        .includes(normalizedSearch);
+    return (
+      matchesSearch &&
+      (!category || study.category === category) &&
+      (!difficulty || study.difficulty === difficulty)
+    );
+  }
+  const databaseStudies = serverItems
+    .filter((study) => !deletedCaseStudyIds.includes(study.id))
+    .map(
+      (study) =>
+        localCaseStudies.find((localStudy) => localStudy.id === study.id) ??
+        study,
+    )
+    .filter(matchesFilters);
+  const databaseDrafts = localCaseStudies
+    .filter((study) => study.id.startsWith("kasus-"))
+    .filter(matchesFilters);
+  const filteredMockStudies = localCaseStudies.filter(matchesFilters);
+  const categories =
+    source === "mock"
+      ? [
+          ...new Set([
+            ...defaultCategories,
+            ...localCaseStudies.map(({ category: value }) => value),
+          ]),
+        ].sort()
+      : [
+          ...new Set([
+            ...serverCategories,
+            ...localCaseStudies.map(({ category: value }) => value),
+          ]),
+        ].sort();
+  const total =
+    source === "mock"
+      ? filteredMockStudies.length
+      : Math.max(
+          0,
+          serverTotal -
+            (serverItems.length - databaseStudies.length) +
+            databaseDrafts.length,
+        );
+  const pageCount =
+    source === "mock"
+      ? Math.max(1, Math.ceil(total / pageSize))
+      : Math.max(serverPageCount, Math.ceil(total / pageSize));
+  const page = source === "mock" ? Math.min(mockPage, pageCount) : serverPage;
+  const visibleStudies =
+    source === "mock"
+      ? filteredMockStudies.slice((page - 1) * pageSize, page * pageSize)
+      : [...databaseDrafts, ...databaseStudies];
+  const summary =
+    source === "mock"
+      ? {
+          totalCases: localCaseStudies.length,
+          categories: new Set(
+            localCaseStudies.map(({ category: value }) => value),
+          ).size,
+        }
+      : serverSummary;
+
+  function clearSearchTimer() {
+    if (searchTimer.current) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+  }
+
+  function updateRoute(overrides: {
+    category?: string;
+    difficulty?: string;
+    page?: number;
+    search?: string;
+  }) {
+    clearSearchTimer();
+    const values = {
+      search,
+      category,
+      difficulty,
+      page,
+      ...overrides,
+    };
+    if (source === "mock") {
+      setMockPage(values.page);
+    }
+    const params = new URLSearchParams();
+    if (values.search.trim()) {
+      params.set("q", values.search.trim());
+    }
+    if (values.category) {
+      params.set("category", values.category);
+    }
+    if (values.difficulty) {
+      params.set("difficulty", values.difficulty);
+    }
+    if (values.page > 1) {
+      params.set("page", String(values.page));
+    }
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, {
+      scroll: false,
     });
-  }, [caseStudies, category, difficulty, search]);
-  const pageCount = Math.max(1, Math.ceil(filteredStudies.length / PAGE_SIZE));
-  const visibleStudies = filteredStudies.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE,
-  );
-  const totalCategories = new Set(caseStudies.map(({ category }) => category)).size;
-
-  function changeFilters(
-    change: () => void,
-  ) {
-    change();
-    setPage(1);
   }
 
   function saveStudy(values: CaseStudyFormValues) {
     if (editing) {
-      updateCaseStudy(editing.id, values);
+      updateCaseStudy(editing.id, values, editing);
       setNotice("Studi kasus berhasil diperbarui untuk sesi ini.");
     } else {
       addCaseStudy(values);
       setNotice("Studi kasus berhasil ditambahkan untuk sesi ini.");
-      setPage(1);
+      if (source === "mock") {
+        updateRoute({ page: 1 });
+      }
     }
     setEditing(null);
     setIsFormOpen(false);
@@ -118,7 +244,9 @@ export function CaseStudyLibrary() {
     if (!pendingDelete) return;
     deleteCaseStudy(pendingDelete.id);
     setPendingDelete(null);
-    setPage(1);
+    if (source === "mock") {
+      updateRoute({ page: 1 });
+    }
     setNotice("Studi kasus berhasil dihapus untuk sesi ini.");
   }
 
@@ -137,6 +265,10 @@ export function CaseStudyLibrary() {
         eyebrow="Pembelajaran interaktif"
         title="Case Based Learning"
       />
+      <p className="-mt-5 text-xs text-muted-foreground">
+        Sumber data: {source === "database" ? "MySQL (published)" : "mock lokal"}.
+        Pengelolaan dan analisis tetap tersimpan sementara di browser.
+      </p>
 
       <section
         aria-label="Ringkasan studi kasus"
@@ -146,14 +278,14 @@ export function CaseStudyLibrary() {
           description="Tersedia untuk dipelajari"
           icon={BookOpen}
           label="Total studi kasus"
-          value={caseStudies.length}
+          value={summary.totalCases}
         />
         <StatCard
           description="Topik yang dapat dijelajahi"
           icon={SlidersHorizontal}
           label="Kategori"
           tone="secondary"
-          value={totalCategories}
+          value={summary.categories}
         />
         <StatCard
           description="Untuk mahasiswa dan pengajar"
@@ -176,7 +308,12 @@ export function CaseStudyLibrary() {
             aria-label="Cari studi kasus"
             onChange={(event) => {
               const value = event.currentTarget.value;
-              changeFilters(() => setSearch(value));
+              setSearch(value);
+              clearSearchTimer();
+              searchTimer.current = setTimeout(
+                () => updateRoute({ search: value, page: 1 }),
+                300,
+              );
             }}
             placeholder="Cari judul, deskripsi, kategori, atau dosen..."
             value={search}
@@ -189,7 +326,8 @@ export function CaseStudyLibrary() {
             id="case-study-category"
             onChange={(event) => {
               const value = event.currentTarget.value;
-              changeFilters(() => setCategory(value));
+              setCategory(value);
+              updateRoute({ category: value, page: 1 });
             }}
             value={category}
           >
@@ -208,7 +346,8 @@ export function CaseStudyLibrary() {
             id="case-study-difficulty"
             onChange={(event) => {
               const value = event.currentTarget.value;
-              changeFilters(() => setDifficulty(value));
+              setDifficulty(value);
+              updateRoute({ difficulty: value, page: 1 });
             }}
             value={difficulty}
           >
@@ -219,7 +358,7 @@ export function CaseStudyLibrary() {
           </select>
         </div>
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          Menampilkan {filteredStudies.length} dari {caseStudies.length} studi kasus
+          Menampilkan {total} dari {summary.totalCases} studi kasus
         </p>
       </Card>
 
@@ -268,7 +407,7 @@ export function CaseStudyLibrary() {
                 {study.description}
               </p>
               <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                <span>{study.author}</span>
+                <span>{study.author || "Penulis belum dicantumkan"}</span>
                 <span>{formatDate(study.publishedAt)}</span>
                 <span className="inline-flex items-center gap-1">
                   <Clock3 aria-hidden="true" className="size-3.5" />
@@ -321,7 +460,12 @@ export function CaseStudyLibrary() {
               setSearch("");
               setCategory("");
               setDifficulty("");
-              setPage(1);
+              updateRoute({
+                search: "",
+                category: "",
+                difficulty: "",
+                page: 1,
+              });
             }}
             variant="outline"
           >
@@ -330,7 +474,7 @@ export function CaseStudyLibrary() {
         </Card>
       )}
 
-      {filteredStudies.length > PAGE_SIZE ? (
+      {total > pageSize ? (
         <nav
           aria-label="Pagination studi kasus"
           className="flex items-center justify-center gap-3"
@@ -338,7 +482,7 @@ export function CaseStudyLibrary() {
           <Button
             aria-label="Halaman sebelumnya"
             disabled={page === 1}
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
+            onClick={() => updateRoute({ page: page - 1 })}
             variant="outline"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
@@ -349,7 +493,7 @@ export function CaseStudyLibrary() {
           </span>
           <Button
             disabled={page === pageCount}
-            onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+            onClick={() => updateRoute({ page: page + 1 })}
             variant="outline"
           >
             Berikutnya

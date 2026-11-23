@@ -15,6 +15,7 @@ import {
   caseStudies,
   studentCaseAnalyses,
 } from "@/lib/db/schema";
+import type { DatabaseCaseStudy } from "@/types/database";
 import type { DatabaseUuid } from "@/types/identity";
 import type {
   CaseStudyFilters,
@@ -52,6 +53,17 @@ export class MySqlCaseStudyRepository implements CaseStudyRepository {
     return rows[0];
   }
 
+  async listCategories(status?: DatabaseCaseStudy["status"]) {
+    const rows = await executeQuery(
+      this.database
+        .selectDistinct({ category: caseStudies.category })
+        .from(caseStudies)
+        .where(status ? eq(caseStudies.status, status) : undefined)
+        .orderBy(asc(caseStudies.category)),
+    );
+    return rows.map(({ category }) => category);
+  }
+
   async list(filters: CaseStudyFilters, page: PageRequest) {
     const conditions: SQL[] = [];
     if (filters.authorId) {
@@ -71,6 +83,8 @@ export class MySqlCaseStudyRepository implements CaseStudyRepository {
         or(
           like(caseStudies.title, `%${filters.search}%`),
           like(caseStudies.description, `%${filters.search}%`),
+          like(caseStudies.category, `%${filters.search}%`),
+          like(caseStudies.authorName, `%${filters.search}%`),
         )!,
       );
     }

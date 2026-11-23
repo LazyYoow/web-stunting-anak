@@ -7,6 +7,9 @@ export type MaterialCategory =
   | "Penanganan";
 
 export type MaterialDocumentType = "PDF" | "Artikel";
+export type LearningMaterialSource = "database" | "mock";
+
+export const learningMaterialPageSize = 6;
 
 export interface LearningMaterial {
   /** Display snapshot only; author identity is represented by a database UUID when known. */
