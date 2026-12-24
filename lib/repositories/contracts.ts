@@ -25,6 +25,7 @@ export type PageResult<T> = {
 };
 
 export type UserRecord = Pick<DatabaseUser, "id" | "name" | "email" | "role">;
+export type UserAuthRecord = UserRecord & Pick<DatabaseUser, "passwordHash">;
 
 export type NewChildRecord = Omit<
   DatabaseChild,
@@ -115,6 +116,7 @@ export type StudentCaseAnalysisFilters = {
 export interface UserRepository {
   findById(id: DatabaseUuid): Promise<UserRecord | undefined>;
   findByEmail(email: string): Promise<UserRecord | undefined>;
+  findAuthByEmail(email: string): Promise<UserAuthRecord | undefined>;
   findByIds(ids: readonly DatabaseUuid[]): Promise<UserRecord[]>;
   listByRole(
     role: UserRole,

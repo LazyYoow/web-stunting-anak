@@ -1,12 +1,15 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/components/auth/auth-provider";
+import { getRoleDashboardPath } from "@/lib/auth/route-access";
 
 export function LoginForm() {
+  const router = useRouter();
   const { login } = useAuth();
   const rememberMeId = useId();
   const [email, setEmail] = useState("");
@@ -45,13 +48,23 @@ export function LoginForm() {
     }
 
     setIsSubmitting(true);
-    await new Promise<void>((resolve) => setTimeout(resolve, 450));
     const rememberMe = formData.get("rememberMe") === "on";
-    const authenticatedUser = login(normalizedEmail, password, rememberMe);
-    setIsSubmitting(false);
 
-    if (!authenticatedUser) {
-      setFormError("Email atau password tidak sesuai.");
+    try {
+      const result = await login(normalizedEmail, password, rememberMe);
+      if (!result.ok) {
+        setFormError(result.message);
+        setIsSubmitting(false);
+        return;
+      }
+
+      router.replace(getRoleDashboardPath(result.user.role));
+      router.refresh();
+    } catch {
+      setFormError(
+        "Terjadi gangguan jaringan atau server saat memproses login. Silakan coba kembali.",
+      );
+      setIsSubmitting(false);
     }
   }
 
@@ -148,8 +161,8 @@ export function LoginForm() {
       </Button>
 
       <p className="text-center text-xs leading-5 text-muted-foreground">
-        Simulasi autentikasi frontend untuk demonstrasi. Bukan sistem keamanan
-        produksi.
+        Gunakan akun akademik terdaftar untuk mengakses portal pembelajaran
+        StuntEdu.
       </p>
     </form>
   );

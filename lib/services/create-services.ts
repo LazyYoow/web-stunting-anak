@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import type { MySqlDatabase } from "@/lib/repositories/mysql/shared";
 import { createMysqlRepositories } from "@/lib/repositories/mysql";
 import { AIService } from "./ai.service";
+import { AuthService } from "./auth.service";
 import { CaseStudiesService } from "./case-studies.service";
 import { ChildrenService } from "./children.service";
 import { LearningMaterialsService } from "./learning-materials.service";
@@ -15,6 +16,7 @@ export function createServices(database: MySqlDatabase = db) {
   const repositories = createMysqlRepositories(database);
 
   return {
+    auth: new AuthService(repositories.users),
     users: new UsersService(repositories.users),
     children: new ChildrenService(
       repositories.children,

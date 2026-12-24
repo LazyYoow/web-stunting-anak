@@ -1,4 +1,5 @@
 import { CaseStudyLibrary } from "@/components/case-studies/case-study-library";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 import {
   getCaseStudySource,
   getPublishedCaseStudyCatalog,
@@ -14,6 +15,7 @@ function firstValue(value: string | string[] | undefined) {
 export default async function CaseStudiesPage({
   searchParams,
 }: PageProps<"/case-studies">) {
+  await requireCurrentUser();
   const params: SearchParams = await searchParams;
   const pageValue = Number(firstValue(params.page) ?? "1");
   const page = Number.isSafeInteger(pageValue) && pageValue >= 1 ? pageValue : 1;

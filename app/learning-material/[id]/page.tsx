@@ -1,4 +1,5 @@
 import { MaterialDetail } from "@/components/learning/material-detail";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 import {
   getLearningMaterialBySlug,
   getLearningMaterialSource,
@@ -13,6 +14,7 @@ export function generateStaticParams() {
 export default async function LearningMaterialDetailPage({
   params,
 }: PageProps<"/learning-material/[id]">) {
+  await requireCurrentUser();
   const { id } = await params;
   const source = getLearningMaterialSource();
   if (source === "mock") {

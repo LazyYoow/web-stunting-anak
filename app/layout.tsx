@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Montserrat, Plus_Jakarta_Sans } from "next/font/google";
+import { Suspense, type ReactNode } from "react";
 import { AuthProvider } from "@/components/auth/auth-provider";
-import { AppShell } from "@/components/layout/app-shell";
+import { AppShell, AppShellLoading } from "@/components/layout/app-shell";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import "./globals.css";
 
 const headingFont = Plus_Jakarta_Sans({
@@ -19,6 +21,16 @@ export const metadata: Metadata = {
   description: "Platform pembelajaran dan skrining awal pertumbuhan anak.",
 };
 
+async function AuthenticatedAppShell({ children }: { children: ReactNode }) {
+  const initialUser = await getCurrentUser();
+
+  return (
+    <AuthProvider initialUser={initialUser}>
+      <AppShell>{children}</AppShell>
+    </AuthProvider>
+  );
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -26,9 +38,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${headingFont.variable} ${bodyFont.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans text-foreground">
-        <AuthProvider>
-          <AppShell>{children}</AppShell>
-        </AuthProvider>
+        <Suspense fallback={<AppShellLoading />}>
+          <AuthenticatedAppShell>{children}</AuthenticatedAppShell>
+        </Suspense>
       </body>
     </html>
   );

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 import { ScreeningForm } from "@/components/screening/screening-form";
 import { Card } from "@/components/ui/card";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 
 function ScreeningEditRouteLoading() {
   return (
@@ -17,6 +18,7 @@ async function ScreeningEditRoute({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireCurrentUser();
   const { id } = await params;
   return <ScreeningForm screeningId={id} />;
 }

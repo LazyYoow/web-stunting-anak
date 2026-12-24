@@ -1,4 +1,5 @@
 import { CaseStudyDetail } from "@/components/case-studies/case-study-detail";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 import {
   getCaseStudySource,
   getPublishedCaseStudyBySlug,
@@ -13,6 +14,7 @@ export function generateStaticParams() {
 export default async function CaseStudyDetailPage({
   params,
 }: PageProps<"/case-studies/[id]">) {
+  await requireCurrentUser();
   const { id } = await params;
   const source = getCaseStudySource();
   if (source === "mock") {

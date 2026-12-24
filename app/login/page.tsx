@@ -1,7 +1,9 @@
 import { Inter } from "next/font/google";
+import { Suspense } from "react";
 import { BookOpen, HeartHandshake, Stethoscope } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
 import { Brand } from "@/components/layout/brand";
+import { enforceRouteAccess } from "@/lib/auth/current-user";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -14,7 +16,9 @@ const platformFeatures = [
   { icon: HeartHandshake, label: "Kolaborasi akademik dan pemberdayaan keluarga" },
 ];
 
-export default function LoginPage() {
+async function LoginPageContent() {
+  await enforceRouteAccess("/login");
+
   return (
     <main
       className={`${inter.variable} min-h-screen bg-background`}
@@ -80,5 +84,13 @@ export default function LoginPage() {
         </section>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageContent />
+    </Suspense>
   );
 }

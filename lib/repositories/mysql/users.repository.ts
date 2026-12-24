@@ -3,8 +3,12 @@ import "server-only";
 import { asc, eq, inArray } from "drizzle-orm";
 import { users } from "@/lib/db/schema";
 import type { UserRole } from "@/types/user";
-import type { PageRequest, UserRepository } from "../contracts";
-import type { UserRecord } from "../contracts";
+import type {
+  PageRequest,
+  UserAuthRecord,
+  UserRecord,
+  UserRepository,
+} from "../contracts";
 import {
   executeQuery,
   pageQuery,
@@ -17,6 +21,11 @@ const userProjection = {
   name: users.name,
   email: users.email,
   role: users.role,
+};
+
+const userAuthProjection = {
+  ...userProjection,
+  passwordHash: users.passwordHash,
 };
 
 export class MySqlUserRepository implements UserRepository {
@@ -37,6 +46,17 @@ export class MySqlUserRepository implements UserRepository {
     const rows = await executeQuery(
       this.database
         .select(userProjection)
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1),
+    );
+    return rows[0];
+  }
+
+  async findAuthByEmail(email: string): Promise<UserAuthRecord | undefined> {
+    const rows = await executeQuery(
+      this.database
+        .select(userAuthProjection)
         .from(users)
         .where(eq(users.email, email))
         .limit(1),

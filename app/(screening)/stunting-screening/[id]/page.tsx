@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 import { ScreeningDetail } from "@/components/screening/screening-detail";
 import { Card } from "@/components/ui/card";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 
 function ScreeningRouteLoading() {
   return (
@@ -17,6 +18,7 @@ async function ScreeningDetailRoute({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireCurrentUser();
   const { id } = await params;
   return <ScreeningDetail screeningId={id} />;
 }

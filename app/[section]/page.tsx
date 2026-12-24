@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Card } from "@/components/ui/card";
 import { notFound } from "next/navigation";
+import { enforceRouteAccess } from "@/lib/auth/current-user";
 import {
   getNavigationItemByHref,
   getNavigationSections,
@@ -19,6 +20,8 @@ async function SectionContent({
   if (!navigationItem) {
     notFound();
   }
+
+  await enforceRouteAccess(`/${section}`);
 
   return (
     <Card className="border-dashed py-10 text-center shadow-none">

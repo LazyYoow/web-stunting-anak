@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { ScreeningOverview } from "@/components/screening/screening-overview";
 import { Card } from "@/components/ui/card";
+import { requireUserRole } from "@/lib/auth/current-user";
 
 type StuntingScreeningPageProps = {
   searchParams: Promise<{
@@ -33,6 +34,7 @@ export default function StuntingScreeningPage({
 async function ScreeningOverviewRoute({
   searchParams,
 }: StuntingScreeningPageProps) {
+  await requireUserRole("admin", "mahasiswa");
   const params = await searchParams;
   const createdScreeningId =
     typeof params.created === "string" ? params.created : undefined;

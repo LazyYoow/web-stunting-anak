@@ -139,7 +139,7 @@ export function TopHeader({
                   variant="ghost"
                 >
                   <LogOut aria-hidden="true" className="size-4" />
-                  Keluar (simulasi)
+                  Keluar
                 </Button>
               </div>
             </div>

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 import { AIChat } from "@/components/screening/ai-chat";
 import { Card } from "@/components/ui/card";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 
 function AIChatRouteLoading() {
   return (
@@ -17,6 +18,7 @@ async function AIChatRoute({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireCurrentUser();
   const { id } = await params;
   return <AIChat screeningId={id} />;
 }

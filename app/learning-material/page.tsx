@@ -1,4 +1,5 @@
 import { MaterialLibrary } from "@/components/learning/material-library";
+import { requireCurrentUser } from "@/lib/auth/current-user";
 import {
   getLearningMaterialCatalog,
   getLearningMaterialSource,
@@ -14,6 +15,7 @@ function firstValue(value: string | string[] | undefined) {
 export default async function LearningMaterialPage({
   searchParams,
 }: PageProps<"/learning-material">) {
+  await requireCurrentUser();
   const params: SearchParams = await searchParams;
   const pageValue = Number(firstValue(params.page) ?? "1");
   const page = Number.isSafeInteger(pageValue) && pageValue >= 1 ? pageValue : 1;

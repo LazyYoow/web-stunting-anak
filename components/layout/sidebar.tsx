@@ -107,7 +107,7 @@ export function Sidebar({
           isCollapsed ? "lg:hidden" : ""
         }`}
       >
-        Mode demo · {user.roleLabel}
+        Sesi aktif · {user.roleLabel}
       </div>
     </aside>
   );

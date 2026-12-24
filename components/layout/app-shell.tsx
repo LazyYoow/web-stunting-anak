@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopHeader } from "@/components/layout/top-header";
 import { useAuth } from "@/components/auth/auth-provider";
-import { isUserRole } from "@/types/user";
+import { resolveRouteAccess } from "@/lib/auth/route-access";
 
 type AppShellProps = {
   children: ReactNode;
@@ -19,7 +19,7 @@ export function AppShell({ children }: AppShellProps) {
   );
 }
 
-function AppShellLoading() {
+export function AppShellLoading() {
   return (
     <main
       aria-live="polite"
@@ -40,35 +40,23 @@ function PathnameAwareAppShell({ children }: AppShellProps) {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const { isLoading, logout, user } = useAuth();
   const isLoginRoute = pathname === "/login";
-  const currentRoleSegment = pathname.split("/")[1];
-  const requestedRole = isUserRole(currentRoleSegment)
-    ? currentRoleSegment
-    : null;
+  const accessDecision = resolveRouteAccess(pathname, user?.role ?? null);
 
   useEffect(() => {
     if (isLoading) {
       return;
     }
 
-    if (!user && !isLoginRoute) {
-      router.replace("/login");
-    } else if (user && isLoginRoute) {
-      router.replace(`/${user.role}`);
-    } else if (user && requestedRole && requestedRole !== user.role) {
-      router.replace(`/${user.role}`);
+    if (accessDecision.action === "redirect") {
+      router.replace(accessDecision.destination);
     }
-  }, [isLoading, isLoginRoute, requestedRole, router, user]);
+  }, [accessDecision, isLoading, router]);
 
-  if (isLoginRoute) {
+  if (isLoginRoute && !user) {
     return children;
   }
 
-  const requiresRedirect =
-    (!user && !isLoginRoute) ||
-    (user && isLoginRoute) ||
-    (user && requestedRole !== null && requestedRole !== user.role);
-
-  if (isLoading || requiresRedirect) {
+  if (isLoading || accessDecision.action === "redirect") {
     return <AppShellLoading />;
   }
 
@@ -76,10 +64,11 @@ function PathnameAwareAppShell({ children }: AppShellProps) {
     return null;
   }
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
     setIsMobileNavOpen(false);
+    await logout();
     router.replace("/login");
+    router.refresh();
   }
 
   return (
@@ -110,11 +99,7 @@ function PathnameAwareAppShell({ children }: AppShellProps) {
           pathname={pathname}
           user={user}
         />
-        <main
-          className="min-w-0 flex-1 px-page py-6 sm:py-8"
-        >
-          {children}
-        </main>
+        <main className="min-w-0 flex-1 px-page py-6 sm:py-8">{children}</main>
       </div>
     </div>
   );
