@@ -7,14 +7,28 @@ import {
   getNavigationSections,
 } from "@/lib/mock-data/navigation";
 
+const DEDICATED_ROUTE_SECTIONS = new Set([
+  "manajemen-pengguna",
+  "learning-material",
+  "case-studies",
+  "stunting-screening",
+  "screening-monitoring",
+]);
+
 export function generateStaticParams() {
-  return getNavigationSections().map((section) => ({ section }));
+  return getNavigationSections()
+    .filter((section) => !DEDICATED_ROUTE_SECTIONS.has(section))
+    .map((section) => ({ section }));
 }
 
 async function SectionContent({
   params,
 }: Pick<PageProps<"/[section]">, "params">) {
   const { section } = await params;
+  if (DEDICATED_ROUTE_SECTIONS.has(section)) {
+    notFound();
+  }
+
   const navigationItem = getNavigationItemByHref(`/${section}`);
 
   if (!navigationItem) {

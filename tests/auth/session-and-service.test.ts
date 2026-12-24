@@ -6,11 +6,16 @@ import {
   verifySessionToken,
 } from "../../lib/auth/session-token";
 import type {
+  ManagedUserRecord,
+  NewUserRecord,
   PageRequest,
   PageResult,
   UserAuthRecord,
+  UserListFilters,
   UserRecord,
+  UserRecordUpdate,
   UserRepository,
+  UserRoleSummary,
 } from "../../lib/repositories/contracts";
 import { AuthService } from "../../lib/services/auth.service";
 import { databaseUuid, type DatabaseUuid } from "../../types/identity";
@@ -67,6 +72,44 @@ class InMemoryAuthUserRepository implements UserRepository {
         role: userRole,
       }));
     return { items, total: items.length, limit: page.limit, offset: page.offset };
+  }
+
+  async findManagedById(id: DatabaseUuid): Promise<ManagedUserRecord | undefined> {
+    const found = await this.findById(id);
+    if (!found) return undefined;
+    const now = new Date(0);
+    return { ...found, createdAt: now, updatedAt: now };
+  }
+
+  async list(
+    _filters: UserListFilters,
+    page: PageRequest,
+  ): Promise<PageResult<ManagedUserRecord>> {
+    void _filters;
+    return { items: [], total: 0, limit: page.limit, offset: page.offset };
+  }
+
+  async countByRole(): Promise<UserRoleSummary> {
+    return { total: this.records.length, admin: 0, dosen: 0, mahasiswa: 0 };
+  }
+
+  async create(_input: NewUserRecord): Promise<ManagedUserRecord> {
+    void _input;
+    throw new Error("Not used in AuthService unit test");
+  }
+
+  async update(
+    _id: DatabaseUuid,
+    _input: UserRecordUpdate,
+  ): Promise<ManagedUserRecord | undefined> {
+    void _id;
+    void _input;
+    return undefined;
+  }
+
+  async delete(_id: DatabaseUuid): Promise<boolean> {
+    void _id;
+    return false;
   }
 }
 

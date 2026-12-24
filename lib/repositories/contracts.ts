@@ -26,6 +26,27 @@ export type PageResult<T> = {
 
 export type UserRecord = Pick<DatabaseUser, "id" | "name" | "email" | "role">;
 export type UserAuthRecord = UserRecord & Pick<DatabaseUser, "passwordHash">;
+export type ManagedUserRecord = Pick<
+  DatabaseUser,
+  "id" | "name" | "email" | "role" | "createdAt" | "updatedAt"
+>;
+export type NewUserRecord = Pick<
+  DatabaseUser,
+  "name" | "email" | "passwordHash" | "role"
+>;
+export type UserRecordUpdate = Partial<
+  Pick<DatabaseUser, "name" | "email" | "passwordHash" | "role">
+>;
+export type UserListFilters = {
+  role?: UserRole;
+  search?: string;
+};
+export type UserRoleSummary = {
+  total: number;
+  admin: number;
+  dosen: number;
+  mahasiswa: number;
+};
 
 export type NewChildRecord = Omit<
   DatabaseChild,
@@ -115,6 +136,7 @@ export type StudentCaseAnalysisFilters = {
 
 export interface UserRepository {
   findById(id: DatabaseUuid): Promise<UserRecord | undefined>;
+  findManagedById(id: DatabaseUuid): Promise<ManagedUserRecord | undefined>;
   findByEmail(email: string): Promise<UserRecord | undefined>;
   findAuthByEmail(email: string): Promise<UserAuthRecord | undefined>;
   findByIds(ids: readonly DatabaseUuid[]): Promise<UserRecord[]>;
@@ -122,16 +144,41 @@ export interface UserRepository {
     role: UserRole,
     page: PageRequest,
   ): Promise<PageResult<UserRecord>>;
+  list(
+    filters: UserListFilters,
+    page: PageRequest,
+  ): Promise<PageResult<ManagedUserRecord>>;
+  countByRole(): Promise<UserRoleSummary>;
+  create(input: NewUserRecord): Promise<ManagedUserRecord>;
+  update(
+    id: DatabaseUuid,
+    input: UserRecordUpdate,
+  ): Promise<ManagedUserRecord | undefined>;
+  delete(id: DatabaseUuid): Promise<boolean>;
 }
 
 export interface LecturerStudentAssignmentRepository {
   findStudentIdsByLecturer(
     lecturerId: DatabaseUuid,
   ): Promise<DatabaseUuid[]>;
+  findLecturerIdsByStudent(
+    studentId: DatabaseUuid,
+  ): Promise<DatabaseUuid[]>;
   exists(
     lecturerId: DatabaseUuid,
     studentId: DatabaseUuid,
   ): Promise<boolean>;
+  listAssignmentsForStudents(
+    studentIds: readonly DatabaseUuid[],
+  ): Promise<Array<{ studentId: DatabaseUuid; lecturer: UserRecord }>>;
+  countStudentsByLecturerIds(
+    lecturerIds: readonly DatabaseUuid[],
+  ): Promise<Record<string, number>>;
+  setLecturersForStudent(
+    studentId: DatabaseUuid,
+    lecturerIds: readonly DatabaseUuid[],
+  ): Promise<void>;
+  deleteByUserId(userId: DatabaseUuid): Promise<void>;
 }
 
 export interface ChildRepository {

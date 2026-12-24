@@ -43,8 +43,21 @@ export async function requireCurrentUser(): Promise<SessionUser> {
 }
 
 export async function requireUserRole(
+  allowedRoles: readonly UserRole[],
+): Promise<SessionUser>;
+export async function requireUserRole(
   ...allowedRoles: readonly UserRole[]
+): Promise<SessionUser>;
+export async function requireUserRole(
+  first?: UserRole | readonly UserRole[],
+  ...rest: readonly UserRole[]
 ): Promise<SessionUser> {
+  const allowedRoles: readonly UserRole[] =
+    first === undefined
+      ? []
+      : Array.isArray(first)
+        ? first
+        : [first as UserRole, ...rest];
   const user = await requireCurrentUser();
   if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
     redirect(getRoleDashboardPath(user.role));

@@ -17,7 +17,7 @@ export function createServices(database: MySqlDatabase = db) {
 
   return {
     auth: new AuthService(repositories.users),
-    users: new UsersService(repositories.users),
+    users: new UsersService(repositories.users, repositories.assignments),
     children: new ChildrenService(
       repositories.children,
       repositories.screenings,
