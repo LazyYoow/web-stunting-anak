@@ -218,9 +218,23 @@ function normalizePageNumber(page: number): number {
   return Math.min(page, 10_000);
 }
 
+function toServerFileRouteUrl(material: DatabaseLearningMaterial): string | undefined {
+  if (!material.fileUrl || material.documentType !== "PDF") {
+    return undefined;
+  }
+
+  if (material.fileUrl.startsWith(`/api/learning-materials/${material.id}/file`)) {
+    return material.fileUrl;
+  }
+
+  return `/api/learning-materials/${material.id}/file`;
+}
+
 function toLearningMaterial(
   material: DatabaseLearningMaterial,
 ): LearningMaterial {
+  const servedFileUrl = toServerFileRouteUrl(material);
+
   return {
     id: material.id,
     slug: material.slug,
@@ -229,12 +243,13 @@ function toLearningMaterial(
     fullDescription: material.fullDescription,
     category: material.category,
     author: material.authorName ?? "",
+    authorId: material.authorId,
     publishedAt: material.publishedAt,
     readingDuration: material.readingDuration,
     summary: material.summary,
     documentType: material.documentType,
     ...(material.fileName ? { fileName: material.fileName } : {}),
     ...(material.fileSize ? { fileSize: material.fileSize } : {}),
-    ...(material.fileUrl ? { fileUrl: material.fileUrl } : {}),
+    ...(servedFileUrl ? { fileUrl: servedFileUrl } : {}),
   };
 }

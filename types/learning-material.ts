@@ -14,6 +14,7 @@ export const learningMaterialPageSize = 6;
 export interface LearningMaterial {
   /** Display snapshot only; author identity is represented by a database UUID when known. */
   author: string;
+  authorId?: string | null;
   category: string;
   description: string;
   documentType: MaterialDocumentType;

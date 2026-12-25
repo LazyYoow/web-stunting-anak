@@ -1,8 +1,13 @@
 import { createHash } from "node:crypto";
 import { hashPassword } from "@/lib/auth/password";
-import { getLecturerStudentAssignmentMappings } from "@/lib/migrations/identity-mapping";
+import {
+  getLecturerStudentAssignmentMappings,
+  resolveMaterialSlug,
+} from "@/lib/migrations/identity-mapping";
+import { learningMaterials as mockLearningMaterials } from "@/lib/mock-data/materials";
 import { mockUsersByRole } from "@/lib/mock-data/users";
 import type {
+  NewDatabaseLearningMaterial,
   NewDatabaseLecturerStudentAssignment,
   NewDatabaseUser,
 } from "@/types/database";
@@ -40,6 +45,11 @@ export async function buildInitialSeedData(
       id: DatabaseUuid;
     }
   >;
+  learningMaterials: Array<
+    Omit<NewDatabaseLearningMaterial, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+    }
+  >;
 }> {
   const passwordHash = await hashPassword(plainPassword);
 
@@ -64,5 +74,33 @@ export async function buildInitialSeedData(
       studentId: item.studentId,
     }));
 
-  return { users, assignments };
+  const seededDosen = mockUsersByRole.dosen;
+  const learningMaterials = mockLearningMaterials.map((item) => {
+    const slugResolution = resolveMaterialSlug(item.slug);
+    const id =
+      slugResolution.status === "mapped"
+        ? slugResolution.databaseId
+        : deterministicUuid(`stuntedu:learning-material:${item.slug}`);
+    const isSeededDosenAuthor = item.author.trim() === seededDosen.name;
+
+    return {
+      id,
+      slug: item.slug,
+      title: item.title,
+      description: item.description,
+      fullDescription: item.fullDescription,
+      category: item.category,
+      authorId: isSeededDosenAuthor ? seededDosen.id : null,
+      authorName: item.author,
+      publishedAt: item.publishedAt,
+      readingDuration: item.readingDuration,
+      summary: item.summary,
+      documentType: item.documentType,
+      fileName: item.fileName ?? null,
+      fileSize: item.fileSize ?? null,
+      fileUrl: item.fileUrl ?? null,
+    };
+  });
+
+  return { users, assignments, learningMaterials };
 }

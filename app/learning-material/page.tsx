@@ -38,13 +38,7 @@ export default async function LearningMaterialPage({
         source={source}
         summary={{ categories: 0, documents: 0, totalMaterials: 0 }}
         total={0}
-        key={[
-          source,
-          search,
-          category,
-          documentType,
-          page,
-        ].join(":")}
+        key={source}
       />
     );
   }
@@ -69,14 +63,7 @@ export default async function LearningMaterialPage({
       source={catalog.source}
       summary={catalog.summary}
       total={catalog.total}
-      key={[
-        catalog.source,
-        catalog.search,
-        catalog.category,
-        catalog.documentType,
-        catalog.page,
-        catalog.items.map(({ id }) => id).join(","),
-      ].join(":")}
+      key={catalog.source}
     />
   );
 }

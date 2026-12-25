@@ -1,8 +1,13 @@
 import dotenv from "dotenv";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "@/lib/db/schema";
-import { lecturerStudentAssignments, users } from "@/lib/db/schema";
+import {
+  learningMaterials,
+  lecturerStudentAssignments,
+  users,
+} from "@/lib/db/schema";
 import {
   buildInitialSeedData,
   DEFAULT_SEED_PASSWORD,
@@ -52,12 +57,56 @@ async function runSeed() {
         });
     }
 
+    for (const material of seedData.learningMaterials) {
+      const existingRows = await database
+        .select({
+          id: learningMaterials.id,
+          fileUrl: learningMaterials.fileUrl,
+        })
+        .from(learningMaterials)
+        .where(eq(learningMaterials.id, material.id))
+        .limit(1);
+      const existing = existingRows[0];
+      const hasCustomUploadedPdf = Boolean(
+        existing?.fileUrl?.includes("?key="),
+      );
+
+      await database
+        .insert(learningMaterials)
+        .values(material)
+        .onDuplicateKeyUpdate({
+          set: {
+            slug: material.slug,
+            title: material.title,
+            description: material.description,
+            fullDescription: material.fullDescription,
+            category: material.category,
+            authorId: material.authorId,
+            authorName: material.authorName,
+            publishedAt: material.publishedAt,
+            readingDuration: material.readingDuration,
+            summary: material.summary,
+            ...(hasCustomUploadedPdf
+              ? {}
+              : {
+                  documentType: material.documentType,
+                  fileName: material.fileName,
+                  fileSize: material.fileSize,
+                  fileUrl: material.fileUrl,
+                }),
+          },
+        });
+    }
+
     console.log("Database seed StuntEdu berhasil dijalankan:");
     for (const account of seedData.users) {
       console.log(`- [${account.role}] ${account.email} (id: ${account.id})`);
     }
     console.log(
       `- Relasi dosen-mahasiswa tersinkronisasi: ${seedData.assignments.length} data`,
+    );
+    console.log(
+      `- Materi pembelajaran awal tersinkronisasi: ${seedData.learningMaterials.length} materi`,
     );
   } finally {
     await pool.end();

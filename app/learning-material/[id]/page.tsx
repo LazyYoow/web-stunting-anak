@@ -22,7 +22,7 @@ export default async function LearningMaterialDetailPage({
   }
 
   const { material } = await getLearningMaterialBySlug(id);
-  if (!material && !id.startsWith("materi-")) {
+  if (!material) {
     notFound();
   }
 

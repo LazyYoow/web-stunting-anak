@@ -270,7 +270,9 @@ export interface LearningMaterialRepository {
   ): Promise<PageResult<DatabaseLearningMaterial>>;
   listCategories(): Promise<string[]>;
   getSummary(): Promise<LearningMaterialSummary>;
-  create(input: NewLearningMaterial): Promise<DatabaseLearningMaterial>;
+  create(
+    input: NewLearningMaterial & { id?: DatabaseUuid },
+  ): Promise<DatabaseLearningMaterial>;
   update(
     id: DatabaseUuid,
     input: LearningMaterialUpdate,

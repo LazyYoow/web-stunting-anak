@@ -9,14 +9,25 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  CheckCircle2,
   FileText,
   FolderOpen,
+  LoaderCircle,
   Plus,
   Search,
   SlidersHorizontal,
   Users,
+  X,
 } from "lucide-react";
-import { MaterialFormModal } from "@/components/learning/material-form-modal";
+import {
+  createLearningMaterialAction,
+  deleteLearningMaterialAction,
+  updateLearningMaterialAction,
+} from "@/app/learning-material/actions";
+import {
+  MaterialFormModal,
+  type MaterialSaveResult,
+} from "@/components/learning/material-form-modal";
 import {
   useMaterials,
   type MaterialFormValues,
@@ -67,6 +78,30 @@ function formatCount(value: number) {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
+function buildMaterialFormData(
+  values: MaterialFormValues,
+  materialId?: string,
+): FormData {
+  const formData = new FormData();
+  if (materialId) {
+    formData.set("materialId", materialId);
+  }
+  formData.set("title", values.title);
+  formData.set("category", values.category);
+  formData.set("author", values.author);
+  formData.set("publishedAt", values.publishedAt);
+  formData.set("readingDuration", String(values.readingDuration));
+  formData.set("description", values.description);
+  formData.set("fullDescription", values.fullDescription);
+  formData.set("summary", values.summary.join("\n"));
+  formData.set("removeDocument", String(values.removeDocument));
+  if (values.file) {
+    formData.set("document", values.file);
+  }
+
+  return formData;
+}
+
 export function MaterialLibrary({
   categories: serverCategories,
   category: initialCategory,
@@ -83,17 +118,16 @@ export function MaterialLibrary({
   const {
     materials: localMaterials,
     addMaterial,
-    deletedMaterialIds,
     updateMaterial,
     deleteMaterial,
   } = useMaterials();
   const { user } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
-  const canManageMaterials = user?.role === "admin" || user?.role === "dosen";
+  const canCreateMaterials = user?.role === "admin" || user?.role === "dosen";
   const [search, setSearch] = useState(initialSearch);
-  const [categoryFilter, setCategoryFilter] = useState(initialCategory);
-  const [typeFilter, setTypeFilter] = useState(initialDocumentType);
+  const [mockCategoryFilter, setMockCategoryFilter] = useState(initialCategory);
+  const [mockTypeFilter, setMockTypeFilter] = useState(initialDocumentType);
   const [mockPage, setMockPage] = useState(serverPage);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -101,6 +135,9 @@ export function MaterialLibrary({
     useState<LearningMaterial | null>(null);
   const [deletingMaterial, setDeletingMaterial] =
     useState<LearningMaterial | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
 
   useEffect(
     () => () => {
@@ -111,8 +148,21 @@ export function MaterialLibrary({
     [],
   );
 
+  const categoryFilter =
+    source === "mock" ? mockCategoryFilter : initialCategory;
+  const typeFilter = source === "mock" ? mockTypeFilter : initialDocumentType;
+
+  function canModifyMaterial(material: LearningMaterial): boolean {
+    if (!user) return false;
+    if (user.role === "admin") return true;
+    if (user.role === "dosen") {
+      return source === "mock" ? true : material.authorId === user.id;
+    }
+    return false;
+  }
+
   const normalizedSearch = search.trim().toLocaleLowerCase("id-ID");
-  function matchesFilters(material: LearningMaterial) {
+  function matchesMockFilters(material: LearningMaterial) {
     const matchesSearch =
       !normalizedSearch ||
       [
@@ -134,29 +184,14 @@ export function MaterialLibrary({
 
     return matchesSearch && matchesCategory && matchesType;
   }
-  const databaseMaterials = serverMaterials
-    .filter((material) => !deletedMaterialIds.includes(material.id))
-    .map(
-      (material) =>
-        localMaterials.find((localMaterial) => localMaterial.id === material.id) ??
-        material,
-    )
-    .filter(matchesFilters);
-  const databaseDrafts = localMaterials
-    .filter((material) => material.id.startsWith("materi-"))
-    .filter(matchesFilters);
-  const filteredMockMaterials = localMaterials.filter(matchesFilters);
+
+  const filteredMockMaterials = localMaterials.filter(matchesMockFilters);
   const categories =
     source === "mock"
       ? [...new Set(localMaterials.map(({ category }) => category))].sort(
           (left, right) => left.localeCompare(right, "id-ID"),
         )
-      : [
-          ...new Set([
-            ...serverCategories,
-            ...localMaterials.map(({ category }) => category),
-          ]),
-        ].sort((left, right) => left.localeCompare(right, "id-ID"));
+      : serverCategories;
   const summary =
     source === "mock"
       ? {
@@ -165,15 +200,7 @@ export function MaterialLibrary({
           categories: categories.length,
         }
       : serverSummary;
-  const total =
-    source === "mock"
-      ? filteredMockMaterials.length
-      : Math.max(
-          0,
-          serverTotal -
-            (serverMaterials.length - databaseMaterials.length) +
-            databaseDrafts.length,
-        );
+  const total = source === "mock" ? filteredMockMaterials.length : serverTotal;
   const pageCount =
     source === "mock"
       ? Math.max(1, Math.ceil(total / pageSize))
@@ -186,7 +213,7 @@ export function MaterialLibrary({
           (currentPage - 1) * pageSize,
           currentPage * pageSize,
         )
-      : [...databaseDrafts, ...databaseMaterials];
+      : serverMaterials;
 
   const firstVisiblePage = Math.max(
     1,
@@ -220,6 +247,8 @@ export function MaterialLibrary({
     };
     if (source === "mock") {
       setMockPage(values.page);
+      setMockCategoryFilter(values.category);
+      setMockTypeFilter(values.documentType);
     }
     const params = new URLSearchParams();
     if (values.search.trim()) {
@@ -255,33 +284,76 @@ export function MaterialLibrary({
     setEditingMaterial(null);
   }
 
-  function saveMaterial(values: MaterialFormValues) {
-    if (editingMaterial) {
-      updateMaterial(editingMaterial.id, values, editingMaterial);
-    } else {
-      addMaterial(values);
+  async function saveMaterial(
+    values: MaterialFormValues,
+  ): Promise<MaterialSaveResult> {
+    if (source === "mock") {
+      if (editingMaterial) {
+        updateMaterial(editingMaterial.id, values, editingMaterial);
+      } else {
+        addMaterial(values);
+      }
+      updateRoute({ page: 1 });
+      closeForm();
+      return { ok: true };
     }
 
-    if (source === "mock") {
-      updateRoute({ page: 1 });
+    const formData = buildMaterialFormData(values, editingMaterial?.id);
+    const result = editingMaterial
+      ? await updateLearningMaterialAction(formData)
+      : await createLearningMaterialAction(formData);
+
+    if (!result.ok) {
+      return result;
     }
+
     closeForm();
+    setFeedbackMessage(result.message);
+    router.refresh();
+    return result;
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!deletingMaterial) {
       return;
     }
 
-    deleteMaterial(deletingMaterial.id);
-    setDeletingMaterial(null);
+    if (source === "mock") {
+      deleteMaterial(deletingMaterial.id);
+      setDeletingMaterial(null);
+      return;
+    }
+
+    setDeleteError("");
+    setIsDeleting(true);
+
+    try {
+      const formData = new FormData();
+      formData.set("materialId", deletingMaterial.id);
+      const result = await deleteLearningMaterialAction(formData);
+      if (!result.ok) {
+        setDeleteError(result.message);
+        setIsDeleting(false);
+        return;
+      }
+
+      setDeletingMaterial(null);
+      setIsDeleting(false);
+      setFeedbackMessage(result.message);
+      router.refresh();
+    } catch {
+      setDeleteError(
+        "Terjadi gangguan jaringan saat menghapus materi. Silakan coba kembali.",
+      );
+      setIsDeleting(false);
+    }
   }
 
   return (
     <div className="space-y-7">
       <PageHeader
         action={
-          canManageMaterials ? (
+          canCreateMaterials ? (
             <Button onClick={openCreateForm} size="lg">
               <Plus aria-hidden="true" className="size-4" />
               Tambah materi
@@ -293,9 +365,34 @@ export function MaterialLibrary({
         title="Learning Material"
       />
       <p className="-mt-5 text-xs text-muted-foreground">
-        Sumber data: {source === "database" ? "MySQL" : "mock lokal"}. Tambah,
-        edit, dan hapus masih hanya tersimpan sementara di browser.
+        {source === "database"
+          ? "Sumber data: MySQL. Penambahan, pembaruan, penghapusan materi, dan dokumen PDF tersimpan langsung di server."
+          : "Sumber data: mock lokal. Perubahan hanya tersimpan sementara di browser."}
       </p>
+
+      {feedbackMessage ? (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm text-emerald-900"
+          role="status"
+        >
+          <span className="inline-flex items-center gap-2.5 font-medium">
+            <CheckCircle2
+              aria-hidden="true"
+              className="size-5 shrink-0 text-emerald-700"
+            />
+            {feedbackMessage}
+          </span>
+          <button
+            aria-label="Tutup pemberitahuan"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => setFeedbackMessage("")}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : null}
 
       <section
         aria-label="Statistik materi"
@@ -341,6 +438,7 @@ export function MaterialLibrary({
               className="pointer-events-none absolute left-3.5 top-[2.4rem] size-4 text-neutral"
             />
             <Input
+              className="pl-10"
               label="Cari materi"
               onChange={(event) => {
                 const nextSearch = event.currentTarget.value;
@@ -353,7 +451,6 @@ export function MaterialLibrary({
               }}
               placeholder="Judul, deskripsi, penulis..."
               value={search}
-              className="pl-10"
             />
           </div>
           <label className="grid gap-2 text-sm font-medium text-foreground">
@@ -362,7 +459,6 @@ export function MaterialLibrary({
               className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
               onChange={(event) => {
                 const nextCategory = event.currentTarget.value;
-                setCategoryFilter(nextCategory);
                 updateRoute({ category: nextCategory, page: 1 });
               }}
               value={categoryFilter}
@@ -379,7 +475,6 @@ export function MaterialLibrary({
               className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
               onChange={(event) => {
                 const nextType = event.currentTarget.value;
-                setTypeFilter(nextType);
                 updateRoute({ documentType: nextType, page: 1 });
               }}
               value={typeFilter}
@@ -399,13 +494,13 @@ export function MaterialLibrary({
             </span>{" "}
             materi
           </p>
-          {search || categoryFilter !== "Semua kategori" || typeFilter !== "Semua tipe" ? (
+          {search ||
+          categoryFilter !== "Semua kategori" ||
+          typeFilter !== "Semua tipe" ? (
             <Button
               className="min-h-8 px-2 text-xs"
               onClick={() => {
                 setSearch("");
-                setCategoryFilter("Semua kategori");
-                setTypeFilter("Semua tipe");
                 updateRoute({
                   search: "",
                   category: "Semua kategori",
@@ -430,6 +525,7 @@ export function MaterialLibrary({
           {visibleMaterials.map((material) => {
             const DocumentIcon =
               material.documentType === "PDF" ? FileText : BookOpen;
+            const canModify = canModifyMaterial(material);
 
             return (
               <Card
@@ -495,7 +591,7 @@ export function MaterialLibrary({
                     Baca materi
                     <ArrowRight aria-hidden="true" className="size-4" />
                   </Link>
-                  {canManageMaterials ? (
+                  {canModify ? (
                     <div className="flex gap-2">
                       <Button
                         onClick={() => openEditForm(material)}
@@ -506,7 +602,10 @@ export function MaterialLibrary({
                       </Button>
                       <Button
                         className="text-rose-700 hover:bg-rose-50"
-                        onClick={() => setDeletingMaterial(material)}
+                        onClick={() => {
+                          setDeleteError("");
+                          setDeletingMaterial(material);
+                        }}
                         size="sm"
                         variant="ghost"
                       >
@@ -534,8 +633,6 @@ export function MaterialLibrary({
             className="mt-5"
             onClick={() => {
               setSearch("");
-              setCategoryFilter("Semua kategori");
-              setTypeFilter("Semua tipe");
               updateRoute({
                 search: "",
                 category: "Semua kategori",
@@ -600,7 +697,7 @@ export function MaterialLibrary({
         </nav>
       ) : null}
 
-      {canManageMaterials ? (
+      {canCreateMaterials ? (
         <>
           {isFormOpen ? (
             <MaterialFormModal
@@ -609,12 +706,22 @@ export function MaterialLibrary({
               onClose={closeForm}
               onSave={saveMaterial}
               open={isFormOpen}
+              source={source}
               suggestedAuthor={user?.name ?? ""}
             />
           ) : null}
           <Modal
-            description="Materi yang dihapus tidak dapat dipulihkan pada sesi ini."
-            onClose={() => setDeletingMaterial(null)}
+            description={
+              source === "database"
+                ? "Materi beserta dokumen PDF terkait akan dihapus permanen dari server."
+                : "Materi yang dihapus tidak dapat dipulihkan pada sesi ini."
+            }
+            onClose={() => {
+              if (!isDeleting) {
+                setDeletingMaterial(null);
+                setDeleteError("");
+              }
+            }}
             open={Boolean(deletingMaterial)}
             title="Hapus materi?"
           >
@@ -627,18 +734,42 @@ export function MaterialLibrary({
                   </span>
                   .
                 </p>
+                {deleteError ? (
+                  <p
+                    aria-live="polite"
+                    className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700"
+                    role="alert"
+                  >
+                    {deleteError}
+                  </p>
+                ) : null}
                 <div className="mt-6 flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:justify-end">
                   <Button
-                    onClick={() => setDeletingMaterial(null)}
+                    disabled={isDeleting}
+                    onClick={() => {
+                      setDeletingMaterial(null);
+                      setDeleteError("");
+                    }}
                     variant="outline"
                   >
                     Batal
                   </Button>
                   <Button
                     className="bg-rose-700 hover:bg-rose-800"
+                    disabled={isDeleting}
                     onClick={confirmDelete}
                   >
-                    Hapus materi
+                    {isDeleting ? (
+                      <>
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-4 animate-spin"
+                        />
+                        Menghapus...
+                      </>
+                    ) : (
+                      "Hapus materi"
+                    )}
                   </Button>
                 </div>
               </div>

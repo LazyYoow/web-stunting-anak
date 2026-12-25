@@ -7,12 +7,22 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   CalendarDays,
+  CheckCircle2,
   FileText,
+  LoaderCircle,
   Pencil,
   Users,
+  X,
 } from "lucide-react";
+import {
+  deleteLearningMaterialAction,
+  updateLearningMaterialAction,
+} from "@/app/learning-material/actions";
 import { useAuth } from "@/components/auth/auth-provider";
-import { MaterialFormModal } from "@/components/learning/material-form-modal";
+import {
+  MaterialFormModal,
+  type MaterialSaveResult,
+} from "@/components/learning/material-form-modal";
 import {
   useMaterials,
   type MaterialFormValues,
@@ -36,6 +46,14 @@ function formatDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
+function buildDownloadUrl(fileUrl: string): string {
+  if (!fileUrl.startsWith("/api/")) {
+    return fileUrl;
+  }
+
+  return `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}download=1`;
+}
+
 export function MaterialDetail({
   serverMaterial,
   slug,
@@ -46,21 +64,24 @@ export function MaterialDetail({
   source: LearningMaterialSource;
 }) {
   const router = useRouter();
-  const {
-    materials,
-    deletedMaterialIds,
-    updateMaterial,
-    deleteMaterial,
-  } = useMaterials();
+  const { materials, updateMaterial, deleteMaterial } = useMaterials();
   const { user } = useAuth();
   const material =
-    materials.find((item) => item.slug === slug) ??
-    (serverMaterial && !deletedMaterialIds.includes(serverMaterial.id)
-      ? serverMaterial
-      : undefined);
-  const canManageMaterials = user?.role === "admin" || user?.role === "dosen";
+    source === "mock"
+      ? materials.find((item) => item.slug === slug)
+      : serverMaterial;
+  const canModifyMaterial = Boolean(
+    user &&
+      material &&
+      (user.role === "admin" ||
+        (user.role === "dosen" &&
+          (source === "mock" || material.authorId === user.id))),
+  );
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
 
   if (!material) {
     return (
@@ -82,14 +103,69 @@ export function MaterialDetail({
 
   const currentMaterial = material;
 
-  function saveMaterial(values: MaterialFormValues) {
-    updateMaterial(currentMaterial.id, values, currentMaterial);
+  async function saveMaterial(
+    values: MaterialFormValues,
+  ): Promise<MaterialSaveResult> {
+    if (source === "mock") {
+      updateMaterial(currentMaterial.id, values, currentMaterial);
+      setIsEditOpen(false);
+      return { ok: true };
+    }
+
+    const formData = new FormData();
+    formData.set("materialId", currentMaterial.id);
+    formData.set("title", values.title);
+    formData.set("category", values.category);
+    formData.set("author", values.author);
+    formData.set("publishedAt", values.publishedAt);
+    formData.set("readingDuration", String(values.readingDuration));
+    formData.set("description", values.description);
+    formData.set("fullDescription", values.fullDescription);
+    formData.set("summary", values.summary.join("\n"));
+    formData.set("removeDocument", String(values.removeDocument));
+    if (values.file) {
+      formData.set("document", values.file);
+    }
+
+    const result = await updateLearningMaterialAction(formData);
+    if (!result.ok) {
+      return result;
+    }
+
     setIsEditOpen(false);
+    setFeedbackMessage(result.message);
+    router.refresh();
+    return result;
   }
 
-  function confirmDelete() {
-    deleteMaterial(currentMaterial.id);
-    router.push("/learning-material");
+  async function confirmDelete() {
+    if (source === "mock") {
+      deleteMaterial(currentMaterial.id);
+      router.push("/learning-material");
+      return;
+    }
+
+    setDeleteError("");
+    setIsDeleting(true);
+
+    try {
+      const formData = new FormData();
+      formData.set("materialId", currentMaterial.id);
+      const result = await deleteLearningMaterialAction(formData);
+      if (!result.ok) {
+        setDeleteError(result.message);
+        setIsDeleting(false);
+        return;
+      }
+
+      router.push("/learning-material");
+      router.refresh();
+    } catch {
+      setDeleteError(
+        "Terjadi gangguan jaringan saat menghapus materi. Silakan coba kembali.",
+      );
+      setIsDeleting(false);
+    }
   }
 
   return (
@@ -104,7 +180,7 @@ export function MaterialDetail({
 
       <PageHeader
         action={
-          canManageMaterials ? (
+          canModifyMaterial ? (
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => setIsEditOpen(true)} variant="outline">
                 <Pencil aria-hidden="true" className="size-4" />
@@ -112,7 +188,10 @@ export function MaterialDetail({
               </Button>
               <Button
                 className="text-rose-700 hover:bg-rose-50"
-                onClick={() => setIsDeleteOpen(true)}
+                onClick={() => {
+                  setDeleteError("");
+                  setIsDeleteOpen(true);
+                }}
                 variant="ghost"
               >
                 Hapus
@@ -125,9 +204,34 @@ export function MaterialDetail({
         title={material.title}
       />
       <p className="-mt-5 text-xs text-muted-foreground">
-        Sumber data: {source === "database" ? "MySQL" : "mock lokal"}. Perubahan
-        pada form hanya tersimpan sementara di browser.
+        {source === "database"
+          ? "Sumber data: MySQL. Dokumen PDF disajikan secara aman melalui sesi server."
+          : "Sumber data: mock lokal. Perubahan hanya tersimpan sementara di browser."}
       </p>
+
+      {feedbackMessage ? (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm text-emerald-900"
+          role="status"
+        >
+          <span className="inline-flex items-center gap-2.5 font-medium">
+            <CheckCircle2
+              aria-hidden="true"
+              className="size-5 shrink-0 text-emerald-700"
+            />
+            {feedbackMessage}
+          </span>
+          <button
+            aria-label="Tutup pemberitahuan"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => setFeedbackMessage("")}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : null}
 
       <Card>
         <div className="flex flex-wrap items-center gap-2">
@@ -202,7 +306,7 @@ export function MaterialDetail({
                     <a
                       className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       download={material.fileName}
-                      href={material.fileUrl}
+                      href={buildDownloadUrl(material.fileUrl)}
                     >
                       <ArrowDownToLine
                         aria-hidden="true"
@@ -243,21 +347,31 @@ export function MaterialDetail({
         </Card>
       ) : null}
 
-      {canManageMaterials ? (
+      {canModifyMaterial ? (
         <>
           {isEditOpen ? (
             <MaterialFormModal
               initialMaterial={material}
-              key={material.id}
+              key={`${material.id}:${material.fileUrl ?? "no-file"}`}
               onClose={() => setIsEditOpen(false)}
               onSave={saveMaterial}
               open={isEditOpen}
+              source={source}
               suggestedAuthor={user?.name ?? ""}
             />
           ) : null}
           <Modal
-            description="Materi yang dihapus tidak dapat dipulihkan pada sesi ini."
-            onClose={() => setIsDeleteOpen(false)}
+            description={
+              source === "database"
+                ? "Materi beserta dokumen PDF terkait akan dihapus permanen dari server."
+                : "Materi yang dihapus tidak dapat dipulihkan pada sesi ini."
+            }
+            onClose={() => {
+              if (!isDeleting) {
+                setIsDeleteOpen(false);
+                setDeleteError("");
+              }
+            }}
             open={isDeleteOpen}
             title="Hapus materi?"
           >
@@ -268,18 +382,42 @@ export function MaterialDetail({
               </span>
               .
             </p>
+            {deleteError ? (
+              <p
+                aria-live="polite"
+                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700"
+                role="alert"
+              >
+                {deleteError}
+              </p>
+            ) : null}
             <div className="mt-6 flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:justify-end">
               <Button
-                onClick={() => setIsDeleteOpen(false)}
+                disabled={isDeleting}
+                onClick={() => {
+                  setIsDeleteOpen(false);
+                  setDeleteError("");
+                }}
                 variant="outline"
               >
                 Batal
               </Button>
               <Button
                 className="bg-rose-700 hover:bg-rose-800"
+                disabled={isDeleting}
                 onClick={confirmDelete}
               >
-                Hapus materi
+                {isDeleting ? (
+                  <>
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="size-4 animate-spin"
+                    />
+                    Menghapus...
+                  </>
+                ) : (
+                  "Hapus materi"
+                )}
               </Button>
             </div>
           </Modal>

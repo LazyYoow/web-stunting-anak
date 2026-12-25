@@ -21,6 +21,10 @@ import type {
 } from "../contracts";
 import { executeQuery, newDatabaseId, pageQuery, type MySqlDatabase } from "./shared";
 
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, "\\$&");
+}
+
 export class MySqlLearningMaterialRepository
   implements LearningMaterialRepository
 {
@@ -62,12 +66,13 @@ export class MySqlLearningMaterialRepository
       conditions.push(eq(learningMaterials.authorId, filters.authorId));
     }
     if (filters.search) {
+      const pattern = `%${escapeLikePattern(filters.search)}%`;
       conditions.push(
         or(
-          like(learningMaterials.title, `%${filters.search}%`),
-          like(learningMaterials.description, `%${filters.search}%`),
-          like(learningMaterials.category, `%${filters.search}%`),
-          like(learningMaterials.authorName, `%${filters.search}%`),
+          like(learningMaterials.title, pattern),
+          like(learningMaterials.description, pattern),
+          like(learningMaterials.category, pattern),
+          like(learningMaterials.authorName, pattern),
         )!,
       );
     }
@@ -117,8 +122,8 @@ export class MySqlLearningMaterialRepository
     );
   }
 
-  async create(input: NewLearningMaterial) {
-    const id = newDatabaseId();
+  async create(input: NewLearningMaterial & { id?: DatabaseUuid }) {
+    const id = input.id ?? newDatabaseId();
     await executeQuery(
       this.database.insert(learningMaterials).values({ ...input, id }),
     );

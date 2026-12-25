@@ -1,14 +1,25 @@
 import "server-only";
 
+import { randomBytes, randomUUID } from "node:crypto";
 import type {
   LearningMaterialFilters,
   LearningMaterialRepository,
   PageRequest,
   UserRepository,
 } from "@/lib/repositories/contracts";
+import {
+  buildMaterialFileUrl,
+  deleteStoredMaterialPdfByUrl,
+  deleteStoredMaterialPdfKey,
+  extractStoredPdfKey,
+  saveValidatedMaterialPdf,
+  type SavedMaterialPdf,
+} from "@/lib/storage/learning-material-files";
 import type { DatabaseLearningMaterial } from "@/types/database";
+import { databaseUuid } from "@/types/identity";
 import { ActorAccess } from "./access-control";
 import {
+  DatabaseError,
   ForbiddenError,
   mapDatabaseConflict,
   NotFoundError,
@@ -42,6 +53,42 @@ type MaterialInput = Pick<
 >;
 type MaterialUpdate = Partial<Omit<MaterialInput, "slug">>;
 
+export type CreateMaterialWithPdfInput = {
+  title: string;
+  description: string;
+  fullDescription: string;
+  category: string;
+  publishedAt: string;
+  readingDuration: number;
+  summary: string[];
+  file: File | null;
+};
+
+export type UpdateMaterialWithPdfInput = {
+  title?: string;
+  description?: string;
+  fullDescription?: string;
+  category?: string;
+  publishedAt?: string;
+  readingDuration?: number;
+  summary?: string[];
+  file?: File | null;
+  removeDocument?: boolean;
+};
+
+export function slugifyMaterialTitle(rawTitle: string): string {
+  const normalized = rawTitle
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 150)
+    .replace(/-+$/g, "");
+
+  return normalized || "materi-pembelajaran";
+}
+
 export class LearningMaterialsService {
   private readonly access: ActorAccess;
 
@@ -50,6 +97,24 @@ export class LearningMaterialsService {
     users: UserRepository,
   ) {
     this.access = new ActorAccess(users);
+  }
+
+  private async generateUniqueSlug(title: string): Promise<string> {
+    const baseSlug = slugifyMaterialTitle(title);
+    const existingBase = await this.materials.findBySlug(baseSlug);
+    if (!existingBase) {
+      return baseSlug;
+    }
+
+    for (let suffix = 2; suffix <= 25; suffix += 1) {
+      const candidate = `${baseSlug}-${suffix}`;
+      const existing = await this.materials.findBySlug(candidate);
+      if (!existing) {
+        return candidate;
+      }
+    }
+
+    return `${baseSlug}-${randomBytes(4).toString("hex")}`;
   }
 
   async list(
@@ -122,6 +187,109 @@ export class LearningMaterialsService {
     }
   }
 
+  async createMaterialWithPdf(
+    actorId: string,
+    input: CreateMaterialWithPdfInput,
+    options?: { storageBaseDir?: string },
+  ): Promise<DatabaseLearningMaterial> {
+    const author = await this.access.requireRole(actorId, "admin", "dosen");
+
+    const title = requireText(input.title, "Judul materi", 191);
+    const description = requireText(
+      input.description,
+      "Deskripsi singkat",
+      10000,
+    );
+    const fullDescription = requireText(
+      input.fullDescription,
+      "Deskripsi lengkap",
+      20000,
+    );
+    const category = requireText(input.category, "Kategori", 100);
+    const publishedAt = requireDate(input.publishedAt, "Tanggal publikasi");
+    const readingDuration = requirePositiveInteger(
+      input.readingDuration,
+      "Durasi baca",
+      100000,
+    );
+    const summary = requireStringArray(
+      input.summary,
+      "Ringkasan isi",
+      100,
+      2000,
+    );
+    if (summary.length === 0) {
+      throw new ValidationError("Tambahkan setidaknya satu poin ringkasan.");
+    }
+
+    const materialId = databaseUuid(randomUUID());
+    let slug = await this.generateUniqueSlug(title);
+    let savedPdf: SavedMaterialPdf | null = null;
+
+    if (input.file) {
+      savedPdf = await saveValidatedMaterialPdf(input.file, {
+        baseDir: options?.storageBaseDir,
+      });
+    }
+
+    const documentType: MaterialDocumentType = savedPdf ? "PDF" : "Artikel";
+    const fileUrl = savedPdf
+      ? buildMaterialFileUrl(materialId, savedPdf.storedKey)
+      : null;
+
+    try {
+      try {
+        return await this.materials.create({
+          id: materialId,
+          slug,
+          title,
+          description,
+          fullDescription,
+          category,
+          authorId: author.id,
+          authorName: author.name,
+          publishedAt,
+          readingDuration,
+          summary,
+          documentType,
+          fileName: savedPdf?.fileName ?? null,
+          fileSize: savedPdf?.fileSize ?? null,
+          fileUrl,
+        });
+      } catch (error) {
+        if (error instanceof DatabaseError && error.databaseKind === "unique") {
+          slug = `${slugifyMaterialTitle(title)}-${randomBytes(4).toString("hex")}`;
+          return await this.materials.create({
+            id: materialId,
+            slug,
+            title,
+            description,
+            fullDescription,
+            category,
+            authorId: author.id,
+            authorName: author.name,
+            publishedAt,
+            readingDuration,
+            summary,
+            documentType,
+            fileName: savedPdf?.fileName ?? null,
+            fileSize: savedPdf?.fileSize ?? null,
+            fileUrl,
+          });
+        }
+
+        throw error;
+      }
+    } catch (error) {
+      if (savedPdf) {
+        await deleteStoredMaterialPdfKey(savedPdf.storedKey, {
+          baseDir: options?.storageBaseDir,
+        });
+      }
+      mapDatabaseConflict(error);
+    }
+  }
+
   async update(
     actorId: string,
     materialId: string,
@@ -154,6 +322,128 @@ export class LearningMaterialsService {
     }
   }
 
+  async updateMaterialWithPdf(
+    actorId: string,
+    materialId: string,
+    input: UpdateMaterialWithPdfInput,
+    options?: { storageBaseDir?: string },
+  ): Promise<DatabaseLearningMaterial> {
+    const actor = await this.access.requireRole(actorId, "admin", "dosen");
+    const id = requireUuid(materialId, "materialId");
+    const existing = await this.materials.findById(id);
+    if (!existing) {
+      throw new NotFoundError("Materi tidak ditemukan.");
+    }
+    if (actor.role === "dosen" && existing.authorId !== actor.id) {
+      throw new ForbiddenError(
+        "Dosen hanya dapat mengubah materi yang ditulisnya.",
+      );
+    }
+
+    const updateFields: MaterialUpdate = {};
+    if (input.title !== undefined) {
+      updateFields.title = requireText(input.title, "Judul materi", 191);
+    }
+    if (input.description !== undefined) {
+      updateFields.description = requireText(
+        input.description,
+        "Deskripsi singkat",
+        10000,
+      );
+    }
+    if (input.fullDescription !== undefined) {
+      updateFields.fullDescription = requireText(
+        input.fullDescription,
+        "Deskripsi lengkap",
+        20000,
+      );
+    }
+    if (input.category !== undefined) {
+      updateFields.category = requireText(input.category, "Kategori", 100);
+    }
+    if (input.publishedAt !== undefined) {
+      updateFields.publishedAt = requireDate(
+        input.publishedAt,
+        "Tanggal publikasi",
+      );
+    }
+    if (input.readingDuration !== undefined) {
+      updateFields.readingDuration = requirePositiveInteger(
+        input.readingDuration,
+        "Durasi baca",
+        100000,
+      );
+    }
+    if (input.summary !== undefined) {
+      const summary = requireStringArray(
+        input.summary,
+        "Ringkasan isi",
+        100,
+        2000,
+      );
+      if (summary.length === 0) {
+        throw new ValidationError("Tambahkan setidaknya satu poin ringkasan.");
+      }
+      updateFields.summary = summary;
+    }
+
+    let savedPdf: SavedMaterialPdf | null = null;
+    if (input.file) {
+      savedPdf = await saveValidatedMaterialPdf(input.file, {
+        baseDir: options?.storageBaseDir,
+      });
+      updateFields.documentType = "PDF";
+      updateFields.fileName = savedPdf.fileName;
+      updateFields.fileSize = savedPdf.fileSize;
+      updateFields.fileUrl = buildMaterialFileUrl(id, savedPdf.storedKey);
+    } else if (input.removeDocument) {
+      updateFields.documentType = "Artikel";
+      updateFields.fileName = null;
+      updateFields.fileSize = null;
+      updateFields.fileUrl = null;
+    }
+
+    if (Object.keys(updateFields).length === 0) {
+      throw new ValidationError(
+        "Setidaknya satu properti materi harus diperbarui.",
+      );
+    }
+
+    let updated: DatabaseLearningMaterial | undefined;
+    try {
+      updated = await this.materials.update(id, updateFields);
+    } catch (error) {
+      if (savedPdf) {
+        await deleteStoredMaterialPdfKey(savedPdf.storedKey, {
+          baseDir: options?.storageBaseDir,
+        });
+      }
+      mapDatabaseConflict(error);
+    }
+
+    if (!updated) {
+      if (savedPdf) {
+        await deleteStoredMaterialPdfKey(savedPdf.storedKey, {
+          baseDir: options?.storageBaseDir,
+        });
+      }
+      throw new NotFoundError("Materi tidak ditemukan.");
+    }
+
+    const previousStoredKey = extractStoredPdfKey(existing.fileUrl);
+    if (
+      (savedPdf || input.removeDocument) &&
+      previousStoredKey &&
+      previousStoredKey !== savedPdf?.storedKey
+    ) {
+      await deleteStoredMaterialPdfKey(previousStoredKey, {
+        baseDir: options?.storageBaseDir,
+      });
+    }
+
+    return updated;
+  }
+
   async delete(actorId: string, materialId: string) {
     const actor = await this.access.requireRole(actorId, "admin", "dosen");
     const id = requireUuid(materialId, "materialId");
@@ -174,6 +464,39 @@ export class LearningMaterialsService {
     } catch (error) {
       mapDatabaseConflict(error);
     }
+  }
+
+  async deleteMaterialWithPdf(
+    actorId: string,
+    materialId: string,
+    options?: { storageBaseDir?: string },
+  ): Promise<DatabaseLearningMaterial> {
+    const actor = await this.access.requireRole(actorId, "admin", "dosen");
+    const id = requireUuid(materialId, "materialId");
+    const existing = await this.materials.findById(id);
+    if (!existing) {
+      throw new NotFoundError("Materi tidak ditemukan.");
+    }
+    if (actor.role === "dosen" && existing.authorId !== actor.id) {
+      throw new ForbiddenError(
+        "Dosen hanya dapat menghapus materi yang ditulisnya.",
+      );
+    }
+
+    try {
+      const deleted = await this.materials.delete(id);
+      if (!deleted) {
+        throw new NotFoundError("Materi tidak ditemukan.");
+      }
+    } catch (error) {
+      mapDatabaseConflict(error);
+    }
+
+    await deleteStoredMaterialPdfByUrl(existing.fileUrl, {
+      baseDir: options?.storageBaseDir,
+    });
+
+    return existing;
   }
 }
 
@@ -268,7 +591,11 @@ function normalizeMaterialUpdate(input: MaterialUpdate): MaterialUpdate {
         normalized.publishedAt = requireDate(value, field);
         break;
       case "readingDuration":
-        normalized.readingDuration = requirePositiveInteger(value, field, 100000);
+        normalized.readingDuration = requirePositiveInteger(
+          value,
+          field,
+          100000,
+        );
         break;
       case "summary":
         normalized.summary = requireStringArray(value, field, 100, 2000);

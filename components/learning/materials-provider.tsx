@@ -18,6 +18,7 @@ export type MaterialFormValues = {
   file: File | null;
   fullDescription: string;
   publishedAt: string;
+  readingDuration: number;
   removeDocument: boolean;
   summary: string[];
   title: string;
@@ -77,7 +78,7 @@ export function MaterialsProvider({
       category: values.category.trim(),
       author: values.author.trim(),
       publishedAt: values.publishedAt,
-      readingDuration: 10,
+      readingDuration: values.readingDuration || 10,
       summary: values.summary.map((item) => item.trim()).filter(Boolean),
       documentType: values.file ? "PDF" : "Artikel",
       ...(values.file ? createDocument(values.file) : {}),
@@ -110,6 +111,7 @@ export function MaterialsProvider({
         category: values.category.trim(),
         author: values.author.trim(),
         publishedAt: values.publishedAt,
+        readingDuration: values.readingDuration || material.readingDuration,
         summary: values.summary.map((item) => item.trim()).filter(Boolean),
       };
 
