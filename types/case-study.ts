@@ -13,6 +13,7 @@ export interface CaseStudy {
   difficulty: CaseDifficulty;
   /** Display snapshot only; author identity is represented by a database UUID when known. */
   author: string;
+  authorId?: string | null;
   publishedAt: string;
   estimatedDuration: number;
   background: string;

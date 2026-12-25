@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import { hashPassword } from "@/lib/auth/password";
 import {
   getLecturerStudentAssignmentMappings,
+  resolveCaseStudySlug,
   resolveMaterialSlug,
 } from "@/lib/migrations/identity-mapping";
+import { caseStudies as mockCaseStudies } from "@/lib/mock-data/case-studies";
 import { learningMaterials as mockLearningMaterials } from "@/lib/mock-data/materials";
 import { mockUsersByRole } from "@/lib/mock-data/users";
 import type {
+  NewDatabaseCaseStudy,
   NewDatabaseLearningMaterial,
   NewDatabaseLecturerStudentAssignment,
   NewDatabaseUser,
@@ -47,6 +50,11 @@ export async function buildInitialSeedData(
   >;
   learningMaterials: Array<
     Omit<NewDatabaseLearningMaterial, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+    }
+  >;
+  caseStudies: Array<
+    Omit<NewDatabaseCaseStudy, "createdAt" | "updatedAt"> & {
       id: DatabaseUuid;
     }
   >;
@@ -102,5 +110,36 @@ export async function buildInitialSeedData(
     };
   });
 
-  return { users, assignments, learningMaterials };
+  const caseStudies = mockCaseStudies.map((item) => {
+    const slugResolution = resolveCaseStudySlug(item.slug);
+    const id =
+      slugResolution.status === "mapped"
+        ? slugResolution.databaseId
+        : deterministicUuid(`stuntedu:case-study:${item.slug}`);
+    const isSeededDosenAuthor = item.author.trim() === seededDosen.name;
+
+    return {
+      id,
+      slug: item.slug,
+      title: item.title,
+      description: item.description,
+      category: item.category,
+      difficulty: item.difficulty,
+      authorId: isSeededDosenAuthor ? seededDosen.id : null,
+      authorName: item.author,
+      publishedAt: item.publishedAt,
+      estimatedDuration: item.estimatedDuration,
+      background: item.background,
+      caseDescription: item.caseDescription,
+      supportingData: item.supportingData,
+      riskFactors: item.riskFactors,
+      analysisQuestions: item.analysisQuestions,
+      discussion: item.discussion,
+      recommendations: item.recommendations,
+      references: item.references,
+      status: "published" as const,
+    };
+  });
+
+  return { users, assignments, learningMaterials, caseStudies };
 }

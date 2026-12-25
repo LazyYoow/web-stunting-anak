@@ -15,6 +15,20 @@ export interface StudentCaseAnalysis {
   updatedAt: string;
 }
 
+export interface SubmittedCaseAnalysisView {
+  id: DatabaseUuid;
+  caseStudyId: DatabaseUuid;
+  studentId: DatabaseUuid;
+  studentName: string;
+  studentEmail: string;
+  studentInitials: string;
+  answers: Record<string, string>;
+  reflection: string;
+  status: "saved";
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
 export type {
   DatabaseStudentCaseAnalysis,
   NewDatabaseStudentCaseAnalysis,

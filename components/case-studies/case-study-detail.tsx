@@ -2,24 +2,35 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   BookOpenCheck,
   CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
   Clock3,
   GraduationCap,
   Lightbulb,
   ListChecks,
+  LoaderCircle,
   Pencil,
   ShieldAlert,
   Trash2,
+  UsersRound,
+  X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import {
+  deleteCaseStudyAction,
+  updateCaseStudyAction,
+} from "@/app/case-studies/actions";
 import { useAuth } from "@/components/auth/auth-provider";
 import { CaseStudyAnalysisForm } from "@/components/case-studies/case-study-analysis-form";
-import { CaseStudyFormModal } from "@/components/case-studies/case-study-form-modal";
+import {
+  CaseStudyFormModal,
+  type CaseStudySaveResult,
+} from "@/components/case-studies/case-study-form-modal";
 import {
   useCaseStudies,
   type CaseStudyFormValues,
@@ -27,12 +38,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/page-header";
 import { Modal } from "@/components/ui/modal";
-import type {
-  CaseStudy,
-  CaseStudySource,
-} from "@/types/case-study";
+import { PageHeader } from "@/components/ui/page-header";
+import type { CaseStudy, CaseStudySource } from "@/types/case-study";
+import type { SubmittedCaseAnalysisView } from "@/types/student-case-analysis";
 
 function formatDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
@@ -42,31 +51,56 @@ function formatDate(value: string) {
   });
 }
 
+function formatDateTime(isoString: string) {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 export function CaseStudyDetail({
+  initialStudentAnalysis,
   serverStudy,
   slug,
   source,
+  submittedAnalyses = [],
+  submittedAnalysesTotal = 0,
 }: {
+  initialStudentAnalysis?: SubmittedCaseAnalysisView;
   serverStudy?: CaseStudy;
   slug: string;
   source: CaseStudySource;
+  submittedAnalyses?: SubmittedCaseAnalysisView[];
+  submittedAnalysesTotal?: number;
 }) {
   const router = useRouter();
   const { user } = useAuth();
-  const {
-    caseStudies,
-    deletedCaseStudyIds,
-    updateCaseStudy,
-    deleteCaseStudy,
-  } = useCaseStudies();
+  const { caseStudies, updateCaseStudy, deleteCaseStudy } = useCaseStudies();
   const study =
-    caseStudies.find((item) => item.slug === slug) ??
-    (serverStudy && !deletedCaseStudyIds.includes(serverStudy.id)
-      ? serverStudy
-      : undefined);
-  const canManage = user?.role === "admin" || user?.role === "dosen";
+    source === "mock"
+      ? caseStudies.find((item) => item.slug === slug)
+      : serverStudy;
+  const canModify = Boolean(
+    user &&
+      study &&
+      (user.role === "admin" ||
+        (user.role === "dosen" &&
+          (source === "mock" || study.authorId === user.id))),
+  );
+  const isReviewer = user?.role === "admin" || user?.role === "dosen";
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
 
   if (!study) {
     return (
@@ -90,15 +124,73 @@ export function CaseStudyDetail({
 
   const currentStudy = study;
 
-  function saveStudy(values: CaseStudyFormValues) {
-    updateCaseStudy(currentStudy.id, values, currentStudy);
+  async function saveStudy(
+    values: CaseStudyFormValues,
+  ): Promise<CaseStudySaveResult> {
+    if (source === "mock") {
+      updateCaseStudy(currentStudy.id, values, currentStudy);
+      setIsEditOpen(false);
+      return { ok: true };
+    }
+
+    const formData = new FormData();
+    formData.set("caseStudyId", currentStudy.id);
+    formData.set("title", values.title);
+    formData.set("description", values.description);
+    formData.set("category", values.category);
+    formData.set("difficulty", values.difficulty);
+    formData.set("author", values.author);
+    formData.set("publishedAt", values.publishedAt);
+    formData.set("estimatedDuration", String(values.estimatedDuration));
+    formData.set("background", values.background);
+    formData.set("caseDescription", values.caseDescription);
+    formData.set("supportingData", values.supportingData.join("\n"));
+    formData.set("riskFactors", values.riskFactors.join("\n"));
+    formData.set("analysisQuestions", values.analysisQuestions.join("\n"));
+    formData.set("discussion", values.discussion);
+    formData.set("recommendations", values.recommendations.join("\n"));
+    formData.set("references", values.references.join("\n"));
+
+    const result = await updateCaseStudyAction(formData);
+    if (!result.ok) {
+      return result;
+    }
+
     setIsEditOpen(false);
+    setFeedbackMessage(result.message);
+    router.refresh();
+    return result;
   }
 
-  function confirmDelete() {
-    deleteCaseStudy(currentStudy.id);
-    setIsDeleteOpen(false);
-    router.push("/case-studies");
+  async function confirmDelete() {
+    if (source === "mock") {
+      deleteCaseStudy(currentStudy.id);
+      setIsDeleteOpen(false);
+      router.push("/case-studies");
+      return;
+    }
+
+    setDeleteError("");
+    setIsDeleting(true);
+
+    try {
+      const formData = new FormData();
+      formData.set("caseStudyId", currentStudy.id);
+      const result = await deleteCaseStudyAction(formData);
+      if (!result.ok) {
+        setDeleteError(result.message);
+        setIsDeleting(false);
+        return;
+      }
+
+      router.push("/case-studies");
+      router.refresh();
+    } catch {
+      setDeleteError(
+        "Terjadi gangguan jaringan saat menghapus studi kasus. Silakan coba kembali.",
+      );
+      setIsDeleting(false);
+    }
   }
 
   return (
@@ -113,7 +205,7 @@ export function CaseStudyDetail({
 
       <PageHeader
         action={
-          canManage ? (
+          canModify ? (
             <div className="flex gap-2">
               <Button onClick={() => setIsEditOpen(true)} variant="outline">
                 <Pencil aria-hidden="true" className="size-4" />
@@ -121,7 +213,10 @@ export function CaseStudyDetail({
               </Button>
               <Button
                 className="text-rose-700 hover:bg-rose-50"
-                onClick={() => setIsDeleteOpen(true)}
+                onClick={() => {
+                  setDeleteError("");
+                  setIsDeleteOpen(true);
+                }}
                 variant="ghost"
               >
                 <Trash2 aria-hidden="true" className="size-4" />
@@ -135,9 +230,34 @@ export function CaseStudyDetail({
         title={study.title}
       />
       <p className="-mt-5 text-xs text-muted-foreground">
-        Sumber data: {source === "database" ? "MySQL (published)" : "mock lokal"}.
-        Pengelolaan dan analisis tetap tersimpan sementara di browser.
+        {source === "database"
+          ? "Sumber data: MySQL (published). Studi kasus dan jawaban analisis mahasiswa tersimpan langsung di server."
+          : "Sumber data: mock lokal. Pengelolaan dan analisis tersimpan sementara di browser."}
       </p>
+
+      {feedbackMessage ? (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm text-emerald-900"
+          role="status"
+        >
+          <span className="inline-flex items-center gap-2.5 font-medium">
+            <CheckCircle2
+              aria-hidden="true"
+              className="size-5 shrink-0 text-emerald-700"
+            />
+            {feedbackMessage}
+          </span>
+          <button
+            aria-label="Tutup pemberitahuan"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => setFeedbackMessage("")}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : null}
 
       <Card className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-8">
         <Badge tone="primary">{study.category}</Badge>
@@ -172,7 +292,10 @@ export function CaseStudyDetail({
             <ContentCard icon={ListChecks} title="Data pendukung">
               <BulletList items={study.supportingData} />
             </ContentCard>
-            <ContentCard icon={ShieldAlert} title="Faktor risiko yang perlu dikaji">
+            <ContentCard
+              icon={ShieldAlert}
+              title="Faktor risiko yang perlu dikaji"
+            >
               <BulletList items={study.riskFactors} />
             </ContentCard>
           </div>
@@ -219,46 +342,192 @@ export function CaseStudyDetail({
               Pertanyaan analisis dan refleksi
             </h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Jawaban disimpan sementara di sesi ini dan tidak dikirim ke server.
               {source === "database"
-                ? " Data analisis MySQL belum dibaca atau ditulis karena sesi server tepercaya belum tersedia."
-                : ""}
+                ? "Tulis jawaban analisis dan refleksi pribadi Anda. Jawaban tersimpan ke akun Anda di basis data dan dapat diperbarui kapan saja."
+                : "Jawaban disimpan sementara di sesi browser ini."}
             </p>
           </div>
           <CaseStudyAnalysisForm
-            key={`${study.id}-${user.id}`}
+            initialServerAnalysis={initialStudentAnalysis}
+            key={`${study.id}-${user.id}-${initialStudentAnalysis?.updatedAtIso ?? "new"}`}
             source={source}
             study={study}
           />
         </Card>
       ) : null}
 
-      <CaseStudyFormModal
-        initialCaseStudy={study}
-        onClose={() => setIsEditOpen(false)}
-        onSave={saveStudy}
-        open={isEditOpen}
-        suggestedAuthor={user?.name ?? ""}
-      />
+      {isReviewer && source === "database" ? (
+        <Card className="space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-primary">
+                Pemantauan Pembelajaran
+              </p>
+              <h2 className="mt-1 font-heading text-xl font-bold text-foreground">
+                Analisis Mahasiswa Terkumpul
+              </h2>
+              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                {user?.role === "dosen"
+                  ? "Menampilkan hasil analisis dari mahasiswa yang berada dalam cakupan bimbingan akademik Anda."
+                  : "Menampilkan seluruh pengumpulan analisis mahasiswa untuk studi kasus ini."}
+              </p>
+            </div>
+            <Badge tone="secondary">
+              <ClipboardCheck aria-hidden="true" className="mr-1.5 size-3.5" />
+              {submittedAnalysesTotal} mahasiswa mengumpulkan
+            </Badge>
+          </div>
+
+          {submittedAnalyses.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center">
+              <UsersRound
+                aria-hidden="true"
+                className="mx-auto size-8 text-neutral"
+              />
+              <p className="mt-3 text-sm font-semibold text-foreground">
+                Belum ada analisis terkumpul
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
+                {user?.role === "dosen"
+                  ? "Mahasiswa bimbingan Anda belum menyimpan jawaban analisis pada studi kasus ini."
+                  : "Belum ada mahasiswa yang menyimpan jawaban analisis pada studi kasus ini."}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {submittedAnalyses.map((submission) => (
+                <article
+                  className="space-y-4 rounded-2xl border border-border bg-muted-background/35 p-4 sm:p-5"
+                  key={submission.id}
+                >
+                  <div className="flex flex-col gap-2 border-b border-border pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                        {submission.studentInitials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {submission.studentName}
+                        </p>
+                        {submission.studentEmail ? (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {submission.studentEmail}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      Diperbarui {formatDateTime(submission.updatedAtIso)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {study.analysisQuestions.map((question, index) => {
+                      const answerText =
+                        submission.answers[question] ??
+                        submission.answers[String(index)] ??
+                        "";
+                      return (
+                        <div
+                          className="rounded-xl border border-border bg-card p-3.5"
+                          key={`${submission.id}-q-${index}`}
+                        >
+                          <p className="text-xs font-semibold text-foreground">
+                            <span className="mr-1.5 text-primary">
+                              {String(index + 1).padStart(2, "0")}
+                            </span>
+                            {question}
+                          </p>
+                          <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-muted-foreground">
+                            {answerText || "Belum dijawab."}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5">
+                    <p className="text-xs font-semibold text-primary">
+                      Catatan Refleksi Pribadi
+                    </p>
+                    <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-foreground">
+                      {submission.reflection}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </Card>
+      ) : null}
+
+      {isEditOpen ? (
+        <CaseStudyFormModal
+          initialCaseStudy={study}
+          key={`${study.id}:${study.title}`}
+          onClose={() => setIsEditOpen(false)}
+          onSave={saveStudy}
+          open={isEditOpen}
+          source={source}
+          suggestedAuthor={user?.name ?? ""}
+        />
+      ) : null}
+
       <Modal
-        description="Perubahan tersimpan sementara di browser selama sesi ini."
-        onClose={() => setIsDeleteOpen(false)}
+        description={
+          source === "database"
+            ? "Studi kasus yang belum memiliki pengumpulan analisis mahasiswa akan dihapus permanen dari server."
+            : "Perubahan tersimpan sementara di browser selama sesi ini."
+        }
+        onClose={() => {
+          if (!isDeleting) {
+            setIsDeleteOpen(false);
+            setDeleteError("");
+          }
+        }}
         open={isDeleteOpen}
         title="Hapus studi kasus?"
       >
         <p className="text-sm leading-6 text-muted-foreground">
-          “{study.title}” akan dihapus dari daftar. Jawaban lokal untuk kasus ini
-          juga akan dihapus.
+          Anda akan menghapus studi kasus{" "}
+          <span className="font-semibold text-foreground">{study.title}</span>.
         </p>
+        {deleteError ? (
+          <p
+            aria-live="polite"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700"
+            role="alert"
+          >
+            {deleteError}
+          </p>
+        ) : null}
         <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button onClick={() => setIsDeleteOpen(false)} variant="outline">
+          <Button
+            disabled={isDeleting}
+            onClick={() => {
+              setIsDeleteOpen(false);
+              setDeleteError("");
+            }}
+            variant="outline"
+          >
             Batal
           </Button>
           <Button
             className="bg-rose-700 text-white hover:bg-rose-800"
+            disabled={isDeleting}
             onClick={confirmDelete}
           >
-            Hapus studi kasus
+            {isDeleting ? (
+              <>
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 animate-spin"
+                />
+                Menghapus...
+              </>
+            ) : (
+              "Hapus studi kasus"
+            )}
           </Button>
         </div>
       </Modal>

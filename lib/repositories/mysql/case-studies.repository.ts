@@ -28,6 +28,10 @@ import type {
 } from "../contracts";
 import { executeQuery, newDatabaseId, pageQuery, type MySqlDatabase } from "./shared";
 
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, "\\$&");
+}
+
 export class MySqlCaseStudyRepository implements CaseStudyRepository {
   constructor(private readonly database: MySqlDatabase) {}
 
@@ -79,12 +83,13 @@ export class MySqlCaseStudyRepository implements CaseStudyRepository {
       conditions.push(eq(caseStudies.status, filters.status));
     }
     if (filters.search) {
+      const pattern = `%${escapeLikePattern(filters.search)}%`;
       conditions.push(
         or(
-          like(caseStudies.title, `%${filters.search}%`),
-          like(caseStudies.description, `%${filters.search}%`),
-          like(caseStudies.category, `%${filters.search}%`),
-          like(caseStudies.authorName, `%${filters.search}%`),
+          like(caseStudies.title, pattern),
+          like(caseStudies.description, pattern),
+          like(caseStudies.category, pattern),
+          like(caseStudies.authorName, pattern),
         )!,
       );
     }

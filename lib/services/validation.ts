@@ -138,7 +138,7 @@ export function requireAnswers(
 
   return Object.fromEntries(
     entries.map(([question, answer]) => {
-      const key = requireText(question, "Kunci jawaban", 191);
+      const key = requireText(question, "Kunci jawaban", 2000);
       return [
         key,
         requireText(answer, `Jawaban ${key}`, 4000, { allowEmpty: true }),

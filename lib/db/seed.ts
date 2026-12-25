@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "@/lib/db/schema";
 import {
+  caseStudies,
   learningMaterials,
   lecturerStudentAssignments,
   users,
@@ -98,6 +99,34 @@ async function runSeed() {
         });
     }
 
+    for (const study of seedData.caseStudies) {
+      await database
+        .insert(caseStudies)
+        .values(study)
+        .onDuplicateKeyUpdate({
+          set: {
+            slug: study.slug,
+            title: study.title,
+            description: study.description,
+            category: study.category,
+            difficulty: study.difficulty,
+            authorId: study.authorId,
+            authorName: study.authorName,
+            publishedAt: study.publishedAt,
+            estimatedDuration: study.estimatedDuration,
+            background: study.background,
+            caseDescription: study.caseDescription,
+            supportingData: study.supportingData,
+            riskFactors: study.riskFactors,
+            analysisQuestions: study.analysisQuestions,
+            discussion: study.discussion,
+            recommendations: study.recommendations,
+            references: study.references,
+            status: study.status,
+          },
+        });
+    }
+
     console.log("Database seed StuntEdu berhasil dijalankan:");
     for (const account of seedData.users) {
       console.log(`- [${account.role}] ${account.email} (id: ${account.id})`);
@@ -107,6 +136,9 @@ async function runSeed() {
     );
     console.log(
       `- Materi pembelajaran awal tersinkronisasi: ${seedData.learningMaterials.length} materi`,
+    );
+    console.log(
+      `- Studi kasus awal tersinkronisasi: ${seedData.caseStudies.length} studi kasus`,
     );
   } finally {
     await pool.end();

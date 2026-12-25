@@ -38,7 +38,7 @@ export default async function CaseStudiesPage({
         source={source}
         summary={{ categories: 0, totalCases: 0 }}
         total={0}
-        key={[source, search, category, difficulty, page].join(":")}
+        key={source}
       />
     );
   }
@@ -63,13 +63,7 @@ export default async function CaseStudiesPage({
       source={catalog.source}
       summary={catalog.summary}
       total={catalog.total}
-      key={[
-        catalog.search,
-        category,
-        catalog.difficulty,
-        catalog.page,
-        catalog.items.map(({ id }) => id).join(","),
-      ].join(":")}
+      key={catalog.source}
     />
   );
 }
