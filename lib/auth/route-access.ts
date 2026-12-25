@@ -13,7 +13,7 @@ const exactOrPrefixRoles: ReadonlyArray<{
   { prefix: "/admin", roles: ["admin"] },
   { prefix: "/manajemen-pengguna", roles: ["admin"] },
   { prefix: "/pengaturan", roles: ["admin"] },
-  { prefix: "/discussion-room", roles: ["dosen", "mahasiswa"] },
+  { prefix: "/discussion-room", roles: allRoles },
   { prefix: "/discussion", roles: ["admin"] },
   { prefix: "/learning-assessment", roles: ["admin"] },
   { prefix: "/dosen", roles: ["dosen"] },

@@ -13,6 +13,8 @@ const DEDICATED_ROUTE_SECTIONS = new Set([
   "case-studies",
   "stunting-screening",
   "screening-monitoring",
+  "discussion",
+  "discussion-room",
 ]);
 
 export function generateStaticParams() {

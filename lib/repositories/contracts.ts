@@ -3,6 +3,8 @@ import type {
   DatabaseAIMessage,
   DatabaseCaseStudy,
   DatabaseChild,
+  DatabaseDiscussionMessage,
+  DatabaseDiscussionRoom,
   DatabaseLearningMaterial,
   DatabaseScreeningRecord,
   DatabaseScreeningReview,
@@ -133,6 +135,29 @@ export type StudentCaseAnalysisFilters = {
   studentId?: DatabaseUuid;
   studentIds?: readonly DatabaseUuid[];
 };
+
+export type NewDiscussionRoom = Omit<
+  DatabaseDiscussionRoom,
+  "id" | "createdAt" | "updatedAt" | "isLocked"
+> & {
+  isLocked?: boolean;
+};
+export type DiscussionRoomUpdate = Partial<
+  Pick<DatabaseDiscussionRoom, "title" | "description" | "topic" | "isLocked">
+>;
+export type DiscussionRoomFilters = {
+  topic?: DatabaseDiscussionRoom["topic"];
+  search?: string;
+};
+export type DiscussionRoomMessageSummary = {
+  messageCount: number;
+  lastMessageAt: Date | null;
+  lastMessageContent: string | null;
+};
+export type NewDiscussionMessage = Omit<
+  DatabaseDiscussionMessage,
+  "id" | "createdAt" | "updatedAt"
+>;
 
 export interface UserRepository {
   findById(id: DatabaseUuid): Promise<UserRecord | undefined>;
@@ -323,4 +348,33 @@ export interface CaseStudyRepository {
     input: NewStudentCaseAnalysis,
   ): Promise<DatabaseStudentCaseAnalysis>;
   hasAnalyses(caseStudyId: DatabaseUuid): Promise<boolean>;
+}
+
+export interface DiscussionRepository {
+  findRoomById(id: DatabaseUuid): Promise<DatabaseDiscussionRoom | undefined>;
+  listRooms(
+    filters: DiscussionRoomFilters,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseDiscussionRoom>>;
+  createRoom(input: NewDiscussionRoom): Promise<DatabaseDiscussionRoom>;
+  updateRoom(
+    id: DatabaseUuid,
+    input: DiscussionRoomUpdate,
+  ): Promise<DatabaseDiscussionRoom | undefined>;
+  touchRoom(id: DatabaseUuid): Promise<void>;
+  deleteRoom(id: DatabaseUuid): Promise<boolean>;
+  findMessageById(
+    id: DatabaseUuid,
+  ): Promise<DatabaseDiscussionMessage | undefined>;
+  listMessagesByRoom(
+    roomId: DatabaseUuid,
+    page: PageRequest,
+  ): Promise<PageResult<DatabaseDiscussionMessage>>;
+  getRoomMessageSummaries(
+    roomIds: readonly DatabaseUuid[],
+  ): Promise<Record<string, DiscussionRoomMessageSummary>>;
+  createMessage(
+    input: NewDiscussionMessage,
+  ): Promise<DatabaseDiscussionMessage>;
+  deleteMessage(id: DatabaseUuid): Promise<boolean>;
 }

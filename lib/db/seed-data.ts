@@ -12,6 +12,10 @@ import {
 } from "@/lib/migrations/identity-mapping";
 import { caseStudies as mockCaseStudies } from "@/lib/mock-data/case-studies";
 import { childProfiles as mockChildProfiles } from "@/lib/mock-data/children";
+import {
+  initialDiscussionMessages,
+  initialDiscussionRooms,
+} from "@/lib/mock-data/discussions";
 import { learningMaterials as mockLearningMaterials } from "@/lib/mock-data/materials";
 import { screeningReviews as mockScreeningReviews } from "@/lib/mock-data/screening-reviews";
 import { screeningRecords as mockScreeningRecords } from "@/lib/mock-data/screenings";
@@ -19,6 +23,8 @@ import { mockUsersByRole } from "@/lib/mock-data/users";
 import type {
   NewDatabaseCaseStudy,
   NewDatabaseChild,
+  NewDatabaseDiscussionMessage,
+  NewDatabaseDiscussionRoom,
   NewDatabaseLearningMaterial,
   NewDatabaseLecturerStudentAssignment,
   NewDatabaseScreeningRecord,
@@ -83,6 +89,20 @@ export async function buildInitialSeedData(
   caseStudies: Array<
     Omit<NewDatabaseCaseStudy, "createdAt" | "updatedAt"> & {
       id: DatabaseUuid;
+    }
+  >;
+  discussionRooms: Array<
+    NewDatabaseDiscussionRoom & {
+      id: DatabaseUuid;
+      createdAt: Date;
+      updatedAt: Date;
+    }
+  >;
+  discussionMessages: Array<
+    NewDatabaseDiscussionMessage & {
+      id: DatabaseUuid;
+      createdAt: Date;
+      updatedAt: Date;
     }
   >;
 }> {
@@ -261,6 +281,41 @@ export async function buildInitialSeedData(
     };
   });
 
+  const roomIdBySeedKey = new Map<string, DatabaseUuid>();
+  const discussionRooms = initialDiscussionRooms.map((item) => {
+    const id = deterministicUuid(`stuntedu:discussion-room:${item.seedKey}`);
+    roomIdBySeedKey.set(item.seedKey, id);
+
+    return {
+      id,
+      title: item.title,
+      description: item.description,
+      topic: item.topic,
+      createdBy: mockUsersByRole[item.creatorRole].id,
+      isLocked: item.isLocked,
+      createdAt: new Date(item.createdAtIso),
+      updatedAt: new Date(item.updatedAtIso),
+    };
+  });
+
+  const discussionMessages = initialDiscussionMessages.map((item) => {
+    const roomId = roomIdBySeedKey.get(item.roomSeedKey);
+    if (!roomId) {
+      throw new Error(`Missing room seed key ${item.roomSeedKey}`);
+    }
+    const createdAt = new Date(item.createdAtIso);
+
+    return {
+      id: deterministicUuid(`stuntedu:discussion-message:${item.seedKey}`),
+      roomId,
+      senderId: mockUsersByRole[item.senderRole].id,
+      messageType: item.messageType,
+      content: item.content,
+      createdAt,
+      updatedAt: createdAt,
+    };
+  });
+
   return {
     users,
     assignments,
@@ -269,5 +324,7 @@ export async function buildInitialSeedData(
     screeningReviews,
     learningMaterials,
     caseStudies,
+    discussionRooms,
+    discussionMessages,
   };
 }

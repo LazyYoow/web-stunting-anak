@@ -5,6 +5,7 @@ import { MySqlAIRepository } from "./ai.repository";
 import { MySqlLecturerStudentAssignmentRepository } from "./assignments.repository";
 import { MySqlCaseStudyRepository } from "./case-studies.repository";
 import { MySqlChildRepository } from "./children.repository";
+import { MySqlDiscussionRepository } from "./discussions.repository";
 import { MySqlLearningMaterialRepository } from "./learning-materials.repository";
 import { MySqlScreeningReviewRepository } from "./reviews.repository";
 import { MySqlScreeningRepository } from "./screenings.repository";
@@ -20,6 +21,7 @@ export function createMysqlRepositories(database: MySqlDatabase) {
     reviews: new MySqlScreeningReviewRepository(database),
     learningMaterials: new MySqlLearningMaterialRepository(database),
     caseStudies: new MySqlCaseStudyRepository(database),
+    discussions: new MySqlDiscussionRepository(database),
   };
 }
 

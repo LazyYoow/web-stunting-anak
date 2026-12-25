@@ -37,6 +37,12 @@ test("admin can access admin and shared routes, and is redirected from other rol
   assert.deepEqual(resolveRouteAccess("/stunting-screening", "admin"), {
     action: "allow",
   });
+  assert.deepEqual(resolveRouteAccess("/discussion", "admin"), {
+    action: "allow",
+  });
+  assert.deepEqual(resolveRouteAccess("/discussion-room", "admin"), {
+    action: "allow",
+  });
   assert.deepEqual(resolveRouteAccess("/dosen", "admin"), {
     action: "redirect",
     destination: "/admin",
@@ -59,6 +65,13 @@ test("dosen can access dosen routes, shared routes, and screening detail subrout
   assert.deepEqual(resolveRouteAccess("/dosen", "dosen"), { action: "allow" });
   assert.deepEqual(resolveRouteAccess("/screening-monitoring", "dosen"), {
     action: "allow",
+  });
+  assert.deepEqual(resolveRouteAccess("/discussion-room", "dosen"), {
+    action: "allow",
+  });
+  assert.deepEqual(resolveRouteAccess("/discussion", "dosen"), {
+    action: "redirect",
+    destination: "/dosen",
   });
   assert.deepEqual(
     resolveRouteAccess("/stunting-screening/skrining-2026-002", "dosen"),
@@ -102,6 +115,13 @@ test("mahasiswa can access mahasiswa routes, shared routes, and stunting screeni
   });
   assert.deepEqual(resolveRouteAccess("/stunting-screening/new", "mahasiswa"), {
     action: "allow",
+  });
+  assert.deepEqual(resolveRouteAccess("/discussion-room", "mahasiswa"), {
+    action: "allow",
+  });
+  assert.deepEqual(resolveRouteAccess("/discussion", "mahasiswa"), {
+    action: "redirect",
+    destination: "/mahasiswa",
   });
   assert.deepEqual(resolveRouteAccess("/my-assessment", "mahasiswa"), {
     action: "allow",

@@ -6,6 +6,8 @@ import * as schema from "@/lib/db/schema";
 import {
   caseStudies,
   children,
+  discussionMessages,
+  discussionRooms,
   learningMaterials,
   lecturerStudentAssignments,
   screeningRecords,
@@ -185,6 +187,34 @@ async function runSeed() {
         });
     }
 
+    for (const room of seedData.discussionRooms) {
+      await database
+        .insert(discussionRooms)
+        .values(room)
+        .onDuplicateKeyUpdate({
+          set: {
+            title: room.title,
+            description: room.description,
+            topic: room.topic,
+            createdBy: room.createdBy,
+          },
+        });
+    }
+
+    for (const message of seedData.discussionMessages) {
+      await database
+        .insert(discussionMessages)
+        .values(message)
+        .onDuplicateKeyUpdate({
+          set: {
+            roomId: message.roomId,
+            senderId: message.senderId,
+            messageType: message.messageType,
+            content: message.content,
+          },
+        });
+    }
+
     console.log("Database seed StuntEdu berhasil dijalankan:");
     for (const account of seedData.users) {
       console.log(`- [${account.role}] ${account.email} (id: ${account.id})`);
@@ -206,6 +236,9 @@ async function runSeed() {
     );
     console.log(
       `- Studi kasus awal tersinkronisasi: ${seedData.caseStudies.length} studi kasus`,
+    );
+    console.log(
+      `- Ruang diskusi awal tersinkronisasi: ${seedData.discussionRooms.length} ruang (${seedData.discussionMessages.length} pesan)`,
     );
   } finally {
     await pool.end();

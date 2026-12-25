@@ -7,6 +7,7 @@ import { AIService } from "./ai.service";
 import { AuthService } from "./auth.service";
 import { CaseStudiesService } from "./case-studies.service";
 import { ChildrenService } from "./children.service";
+import { DiscussionsService } from "./discussions.service";
 import { LearningMaterialsService } from "./learning-materials.service";
 import { ScreeningReviewsService } from "./reviews.service";
 import { ScreeningsService } from "./screenings.service";
@@ -51,6 +52,10 @@ export function createServices(database: MySqlDatabase = db) {
       repositories.caseStudies,
       repositories.users,
       repositories.assignments,
+    ),
+    discussions: new DiscussionsService(
+      repositories.discussions,
+      repositories.users,
     ),
   };
 }

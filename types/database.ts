@@ -4,6 +4,8 @@ import type {
   aiMessages,
   caseStudies,
   children,
+  discussionMessages,
+  discussionRooms,
   learningMaterials,
   lecturerStudentAssignments,
   screeningRecords,
@@ -60,4 +62,16 @@ export type DatabaseStudentCaseAnalysis = InferSelectModel<
 >;
 export type NewDatabaseStudentCaseAnalysis = InferInsertModel<
   typeof studentCaseAnalyses
+>;
+
+export type DatabaseDiscussionRoom = InferSelectModel<typeof discussionRooms>;
+export type NewDatabaseDiscussionRoom = InferInsertModel<
+  typeof discussionRooms
+>;
+
+export type DatabaseDiscussionMessage = InferSelectModel<
+  typeof discussionMessages
+>;
+export type NewDatabaseDiscussionMessage = InferInsertModel<
+  typeof discussionMessages
 >;
