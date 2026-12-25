@@ -1,8 +1,8 @@
 import type {
+  ChildProfile,
   ScreeningRecord,
   ScreeningReviewStatus,
 } from "@/types/screening";
-import { lecturerStudentScope } from "@/lib/mock-data/screening-access";
 import type { DemoUser } from "@/types/user";
 
 export function isScreeningReviewStatus(
@@ -40,12 +40,42 @@ export function getScreeningStatusTone(
 export function canViewScreening(
   screening: ScreeningRecord,
   user: DemoUser | null,
-) {
+): boolean {
+  if (!user) return false;
+  if (user.role === "admin" || user.role === "dosen") return true;
+  return screening.studentId === user.id || screening.studentId === user.email;
+}
+
+export function canManageScreeningRecord(
+  screening: ScreeningRecord,
+  user: DemoUser | null,
+): boolean {
   if (!user) return false;
   if (user.role === "admin") return true;
-  if (user.role === "mahasiswa") return screening.studentId === user.email;
+  if (user.role === "mahasiswa") {
+    return screening.studentId === user.id;
+  }
+  return false;
+}
 
-  return lecturerStudentScope[user.email]?.includes(screening.studentId) ?? false;
+export function canManageChildProfile(
+  child: ChildProfile,
+  user: DemoUser | null,
+): boolean {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  if (user.role === "mahasiswa") {
+    return child.ownerStudentId === user.id;
+  }
+  return false;
+}
+
+export function canReviewScreening(user: DemoUser | null): boolean {
+  return Boolean(user && (user.role === "dosen" || user.role === "admin"));
+}
+
+export function getScreeningOverviewPath(user: DemoUser | null): string {
+  return user?.role === "dosen" ? "/screening-monitoring" : "/stunting-screening";
 }
 
 function parseLocalDate(value: string) {

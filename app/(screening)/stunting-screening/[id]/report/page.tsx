@@ -1,8 +1,12 @@
 import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
+import { AIConversationProvider } from "@/components/screening/ai-conversation-provider";
+import { ScreeningNotFound } from "@/components/screening/screening-not-found";
+import { ScreeningProvider } from "@/components/screening/screening-provider";
 import { ScreeningReport } from "@/components/screening/screening-report";
 import { Card } from "@/components/ui/card";
 import { requireCurrentUser } from "@/lib/auth/current-user";
+import { loadScreeningDetailWorkspace } from "@/lib/services/screening-workspace";
 
 function ReportRouteLoading() {
   return (
@@ -18,9 +22,21 @@ async function ReportRoute({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireCurrentUser();
+  const actor = await requireCurrentUser();
   const { id } = await params;
-  return <ScreeningReport screeningId={id} />;
+  const workspace = await loadScreeningDetailWorkspace(actor, id);
+
+  if (!workspace) {
+    return <ScreeningNotFound />;
+  }
+
+  return (
+    <ScreeningProvider initialData={workspace}>
+      <AIConversationProvider initialSessions={workspace.aiSessions}>
+        <ScreeningReport screeningId={workspace.targetScreeningId} />
+      </AIConversationProvider>
+    </ScreeningProvider>
+  );
 }
 
 export default function ScreeningReportPage({

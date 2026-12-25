@@ -20,23 +20,19 @@ import {
   UserRound,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import {
-  useAIConversations,
-} from "@/components/screening/ai-conversation-provider";
 import { AIAnalysisSummary } from "@/components/screening/ai-analysis-summary";
+import { useAIConversations } from "@/components/screening/ai-conversation-provider";
 import { ScreeningNotFound } from "@/components/screening/screening-not-found";
+import { useScreening } from "@/components/screening/screening-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { useScreening } from "@/components/screening/screening-provider";
-import {
-  buildAIContextSummary,
-  generateMockAIResponse,
-} from "@/lib/mock-data/ai-responses";
 import { buildAIAnalysisSummary } from "@/lib/mock-data/ai-analysis";
-import { canViewScreening } from "@/lib/utils/screening";
-import { formatAgeAtExamination } from "@/lib/utils/screening";
+import {
+  canViewScreening,
+  formatAgeAtExamination,
+} from "@/lib/utils/screening";
 import type {
   AIConversationOwnerRole,
   AIConversationSession,
@@ -52,9 +48,7 @@ const promptSuggestions = [
 
 function formatDate(value: string) {
   const date =
-    value.length === 10
-      ? new Date(`${value}T00:00:00`)
-      : new Date(value);
+    value.length === 10 ? new Date(`${value}T00:00:00`) : new Date(value);
   return date.toLocaleDateString("id-ID", {
     day: "numeric",
     month: "long",
@@ -209,21 +203,20 @@ function ConversationListItem({
 export function AIChat({ screeningId }: { screeningId: string }) {
   const router = useRouter();
   const { isLoading, user } = useAuth();
+  const { getChildById, getScreeningById, getScreeningsByChild } =
+    useScreening();
   const {
-    getChildById,
-    getScreeningById,
-    getScreeningsByChild,
-  } = useScreening();
-  const {
-    addMessage,
     createConversation,
     getConversationSession,
     getConversationsForScreening,
+    sendMessage,
   } = useAIConversations();
+
   const [selectedConversationId, setSelectedConversationId] = useState<
     string | null
   >(null);
   const [draft, setDraft] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
   const [isResponding, setIsResponding] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const bottomAnchorRef = useRef<HTMLDivElement>(null);
@@ -260,7 +253,7 @@ export function AIChat({ screeningId }: { screeningId: string }) {
 
   const currentScreening = screening;
   const currentChild = child;
-  const currentUserId = user.email;
+  const currentUserId = user.id;
   const viewerRole: UserRole = user.role;
   const viewer = {
     id: currentUserId,
@@ -321,22 +314,24 @@ export function AIChat({ screeningId }: { screeningId: string }) {
     conversations: conversationSessions,
   });
 
-  function handleCreateConversation() {
-    if (viewerRole !== "mahasiswa") return;
+  async function handleCreateConversation() {
+    if (viewerRole !== "mahasiswa" || isCreating || isResponding) return;
     setErrorMessage("");
-    const conversation = createConversation({
-      screeningId: currentScreening.id,
-      childId: currentChild.id,
-      ownerId: currentUserId,
-      ownerRole: viewerRole,
-      contextSummary: buildAIContextSummary(
-        currentScreening,
-        currentChild,
-        ageAtExamination,
-      ),
-    });
-    setSelectedConversationId(conversation.id);
-    setDraft("");
+    setIsCreating(true);
+    try {
+      const conversation = await createConversation(currentScreening.id);
+      setSelectedConversationId(conversation.id);
+      setDraft("");
+      router.refresh();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Percakapan baru tidak dapat dibuat. Silakan coba kembali.",
+      );
+    } finally {
+      setIsCreating(false);
+    }
   }
 
   async function handleSendMessage() {
@@ -350,33 +345,10 @@ export function AIChat({ screeningId }: { screeningId: string }) {
     setIsResponding(true);
 
     try {
-      const userMessage = addMessage({
-        conversationId: activeSession.conversation.id,
-        screeningId: currentScreening.id,
-        viewer,
-        role: "user",
-        content,
-        });
-      await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, 650);
-      });
-      const response = generateMockAIResponse({
-        message: content,
-        screening: currentScreening,
-        child: currentChild,
-        ageAtExamination,
-        history: childHistory,
-        conversationContext: activeSession.context,
-        messages: [...activeSession.messages, userMessage],
-      });
-      addMessage({
-        conversationId: activeSession.conversation.id,
-        screeningId: currentScreening.id,
-        viewer,
-        role: "assistant",
-        content: response,
-      });
+      await sendMessage(activeSession.conversation.id, content);
+      router.refresh();
     } catch (error) {
+      setDraft(content);
       setErrorMessage(
         error instanceof Error
           ? error.message
@@ -419,7 +391,7 @@ export function AIChat({ screeningId }: { screeningId: string }) {
             Kembali ke detail
           </Button>
         }
-        description="Asisten pembelajaran analisis pertumbuhan anak."
+        description="Asisten pembelajaran analisis pertumbuhan anak dengan riwayat percakapan tersimpan di MySQL."
         eyebrow="Stunting Screening"
         title="StuntEdu AI"
       />
@@ -443,7 +415,10 @@ export function AIChat({ screeningId }: { screeningId: string }) {
           <Badge tone="primary">Simulasi AI</Badge>
         </div>
 
-        <details className="group rounded-xl border border-border bg-muted-background/60 p-4" open>
+        <details
+          className="group rounded-xl border border-border bg-muted-background/60 p-4"
+          open
+        >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden">
             <span>Ringkasan konteks pemeriksaan</span>
             <ChevronDown
@@ -526,12 +501,19 @@ export function AIChat({ screeningId }: { screeningId: string }) {
             {viewerRole === "mahasiswa" ? (
               <Button
                 aria-label="Buat percakapan baru"
-                disabled={isResponding}
-                onClick={handleCreateConversation}
+                disabled={isCreating || isResponding}
+                onClick={() => void handleCreateConversation()}
                 size="sm"
                 variant="outline"
               >
-                <Plus aria-hidden="true" className="size-4" />
+                {isCreating ? (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin"
+                  />
+                ) : (
+                  <Plus aria-hidden="true" className="size-4" />
+                )}
                 Baru
               </Button>
             ) : null}
@@ -621,7 +603,7 @@ export function AIChat({ screeningId }: { screeningId: string }) {
                 </p>
               </div>
               <Badge tone={isReadOnlyConversation ? "neutral" : "success"}>
-                    {isReadOnlyConversation ? "Mode baca" : "Aktif"}
+                {isReadOnlyConversation ? "Mode baca" : "Aktif"}
               </Badge>
             </div>
           ) : (
@@ -670,7 +652,8 @@ export function AIChat({ screeningId }: { screeningId: string }) {
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Tanyakan tentang informasi yang tercatat. Respons simulasi
-                  hanya menggunakan konteks pemeriksaan ini.
+                  hanya menggunakan konteks pemeriksaan ini dan tersimpan ke
+                  basis data.
                 </p>
                 {canWrite ? (
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -785,9 +768,17 @@ export function AIChat({ screeningId }: { screeningId: string }) {
             <div className="border-t border-border pt-4">
               <Button
                 className="w-full sm:w-auto"
-                onClick={handleCreateConversation}
+                disabled={isCreating}
+                onClick={() => void handleCreateConversation()}
               >
-                <Plus aria-hidden="true" className="size-4" />
+                {isCreating ? (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin"
+                  />
+                ) : (
+                  <Plus aria-hidden="true" className="size-4" />
+                )}
                 Buat Percakapan Baru
               </Button>
             </div>

@@ -4,14 +4,21 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarDays,
+  CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Pencil,
+  Plus,
   Search,
   Stethoscope,
+  UserPlus,
   UsersRound,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { ChildProfileModal } from "@/components/screening/child-profile-modal";
 import { useScreening } from "@/components/screening/screening-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,12 +27,14 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import {
+  canManageChildProfile,
+  canManageScreeningRecord,
   canViewScreening,
   formatAgeAtExamination,
   getScreeningStatusTone,
   screeningReviewStatusLabels,
 } from "@/lib/utils/screening";
-import type { ScreeningReviewStatus } from "@/types/screening";
+import type { ChildProfile, ScreeningReviewStatus } from "@/types/screening";
 
 const PAGE_SIZE = 6;
 
@@ -34,6 +43,11 @@ type ScreeningOverviewProps = {
   deletedScreeningId?: string;
   mode?: "screening" | "monitoring";
 };
+
+type ChildModalState =
+  | { kind: "closed"; nonce: number }
+  | { kind: "create"; nonce: number }
+  | { kind: "edit"; child: ChildProfile; nonce: number };
 
 function formatDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
@@ -58,21 +72,32 @@ export function ScreeningOverview({
   const router = useRouter();
   const { user } = useAuth();
   const {
+    createChildProfile,
     getChildById,
-    getScreenings,
+    getChildren,
     getScreeningById,
-    getLastDeletedScreeningId,
+    getScreenings,
     getScreeningsByStudent,
+    getStudents,
+    updateChildProfile,
   } = useScreening();
   const [query, setQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [reviewStatus, setReviewStatus] = useState("");
   const [page, setPage] = useState(1);
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [childModal, setChildModal] = useState<ChildModalState>({
+    kind: "closed",
+    nonce: 0,
+  });
+
+  const childrenList = getChildren();
+  const students = getStudents();
 
   const roleScreenings = useMemo(() => {
     if (!user) return [];
-    if (user.role === "mahasiswa") return getScreeningsByStudent(user.email);
+    if (user.role === "mahasiswa") return getScreeningsByStudent(user.id);
     if (user.role === "admin" || user.role === "dosen") {
       return getScreenings().filter((screening) =>
         canViewScreening(screening, user),
@@ -85,9 +110,10 @@ export function ScreeningOverview({
   const currentMonth = `${now.getFullYear()}-${String(
     now.getMonth() + 1,
   ).padStart(2, "0")}`;
-  const totalChildren = new Set(
-    roleScreenings.map((screening) => screening.childId),
-  ).size;
+  const totalChildren = new Set([
+    ...childrenList.map((child) => child.id),
+    ...roleScreenings.map((screening) => screening.childId),
+  ]).size;
   const currentMonthTotal = roleScreenings.filter((screening) =>
     screening.examinationDate.startsWith(currentMonth),
   ).length;
@@ -113,9 +139,7 @@ export function ScreeningOverview({
         const matchesStatus =
           !reviewStatus || screening.reviewStatus === reviewStatus;
 
-        return (
-          matchesQuery && matchesFrom && matchesTo && matchesStatus
-        );
+        return matchesQuery && matchesFrom && matchesTo && matchesStatus;
       })
       .sort((first, second) =>
         second.examinationDate.localeCompare(first.examinationDate),
@@ -126,9 +150,10 @@ export function ScreeningOverview({
     1,
     Math.ceil(filteredScreenings.length / PAGE_SIZE),
   );
+  const safePage = Math.min(page, pageCount);
   const visibleScreenings = filteredScreenings.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE,
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
   );
   const createdScreening = createdScreeningId
     ? getScreeningById(createdScreeningId)
@@ -145,17 +170,18 @@ export function ScreeningOverview({
   }
 
   const isStudent = user?.role === "mahasiswa";
-  const isManager = user?.role === "admin" || user?.role === "dosen";
+  const isAdmin = user?.role === "admin";
+  const canCreateRecords =
+    mode === "screening" && Boolean(isStudent || isAdmin);
+  const isReviewer = user?.role === "admin" || user?.role === "dosen";
   const canAccessMonitoring =
     mode !== "monitoring" || user?.role === "admin" || user?.role === "dosen";
-  const showCreatedNotice =
-    isStudent && createdScreening?.studentId === user.email;
-  const showDeletedNotice =
-    isManager &&
-    Boolean(
-      deletedScreeningId &&
-        getLastDeletedScreeningId() === deletedScreeningId,
-    );
+  const showCreatedNotice = Boolean(
+    createdScreening && canManageScreeningRecord(createdScreening, user),
+  );
+  const showDeletedNotice = Boolean(
+    deletedScreeningId && (isStudent || isAdmin),
+  );
   const title =
     mode === "monitoring" ? "Screening Monitoring" : "Stunting Screening";
 
@@ -180,17 +206,52 @@ export function ScreeningOverview({
     <div className="space-y-7">
       <PageHeader
         action={
-          isStudent ? (
-            <Button onClick={() => router.push("/stunting-screening/new")}>
-              <Stethoscope aria-hidden="true" className="size-4" />
-              Tambah Pemeriksaan
-            </Button>
+          canCreateRecords ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={() =>
+                  setChildModal((prev) => ({
+                    kind: "create",
+                    nonce: prev.nonce + 1,
+                  }))
+                }
+                variant="outline"
+              >
+                <UserPlus aria-hidden="true" className="size-4" />
+                Tambah Profil Anak
+              </Button>
+              <Button onClick={() => router.push("/stunting-screening/new")}>
+                <Stethoscope aria-hidden="true" className="size-4" />
+                Tambah Pemeriksaan
+              </Button>
+            </div>
           ) : undefined
         }
-        description="Pemantauan data pemeriksaan pertumbuhan anak."
+        description="Pemantauan data pemeriksaan pertumbuhan anak yang tersimpan pada basis data MySQL."
         eyebrow={mode === "monitoring" ? "Ruang pengajar" : "Skrining edukatif"}
         title={title}
       />
+
+      {feedbackMessage ? (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-xl border border-tertiary/30 bg-tertiary/10 px-4 py-3 text-sm font-medium text-teal-900"
+          role="status"
+        >
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+            {feedbackMessage}
+          </span>
+          <button
+            aria-label="Tutup pemberitahuan"
+            className="inline-flex size-7 items-center justify-center rounded-lg text-teal-900 hover:bg-tertiary/20 focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => setFeedbackMessage("")}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : null}
 
       {showCreatedNotice ? (
         <p
@@ -198,7 +259,7 @@ export function ScreeningOverview({
           className="rounded-xl border border-tertiary/30 bg-tertiary/10 px-4 py-3 text-sm font-medium text-teal-900"
           role="status"
         >
-          Pemeriksaan berhasil disimpan dan ditambahkan ke daftar.
+          Pemeriksaan berhasil disimpan ke basis data dan ditambahkan ke daftar.
         </p>
       ) : null}
       {showDeletedNotice ? (
@@ -207,7 +268,7 @@ export function ScreeningOverview({
           className="rounded-xl border border-tertiary/30 bg-tertiary/10 px-4 py-3 text-sm font-medium text-teal-900"
           role="status"
         >
-          Pemeriksaan berhasil dihapus.
+          Pemeriksaan berhasil dihapus dari basis data.
         </p>
       ) : null}
 
@@ -221,7 +282,7 @@ export function ScreeningOverview({
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         <StatCard
-          description="Anak dengan catatan pemeriksaan"
+          description="Profil anak dalam cakupan akses Anda"
           icon={UsersRound}
           label="Total Anak"
           value={totalChildren}
@@ -248,6 +309,100 @@ export function ScreeningOverview({
         />
       </section>
 
+      <details className="group rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+          <div>
+            <h2 className="font-heading text-base font-bold text-foreground">
+              {mode === "monitoring"
+                ? `Profil Anak Bimbingan (${childrenList.length})`
+                : `Profil Anak Terdaftar (${childrenList.length})`}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {isStudent
+                ? "Daftar profil anak milik akun Anda untuk pemeriksaan berkala."
+                : user?.role === "dosen"
+                  ? "Profil anak yang diperiksa oleh mahasiswa dalam bimbingan Anda."
+                  : "Seluruh profil anak terdaftar pada basis data."}
+            </p>
+          </div>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 text-neutral transition-transform group-open:rotate-180"
+          />
+        </summary>
+
+        <div className="mt-4 border-t border-border pt-4">
+          {childrenList.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {childrenList.map((child) => {
+                const canEdit = canManageChildProfile(child, user);
+                const visitCount = roleScreenings.filter(
+                  (item) => item.childId === child.id,
+                ).length;
+
+                return (
+                  <article
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-muted-background/35 p-3.5"
+                    key={child.id}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge tone="primary">{child.code}</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {visitCount} pemeriksaan
+                        </span>
+                      </div>
+                      <p className="mt-2 font-semibold text-foreground">
+                        {child.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Lahir {formatDate(child.birthDate)} ·{" "}
+                        {child.gender === "male" ? "Laki-laki" : "Perempuan"}
+                      </p>
+                    </div>
+                    {canCreateRecords ? (
+                      <div className="flex flex-wrap gap-2">
+                        {canEdit ? (
+                          <Button
+                            onClick={() =>
+                              setChildModal((prev) => ({
+                                kind: "edit",
+                                child,
+                                nonce: prev.nonce + 1,
+                              }))
+                            }
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Pencil aria-hidden="true" className="size-3.5" />
+                            Edit Profil
+                          </Button>
+                        ) : null}
+                        <Button
+                          onClick={() =>
+                            router.push(
+                              `/stunting-screening/new?childId=${encodeURIComponent(child.id)}`,
+                            )
+                          }
+                          size="sm"
+                        >
+                          <Plus aria-hidden="true" className="size-3.5" />
+                          Catat Pemeriksaan
+                        </Button>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Belum ada profil anak yang terdaftar pada cakupan akses ini.
+            </p>
+          )}
+        </div>
+      </details>
+
       <Card className="space-y-4">
         <div>
           <h2 className="font-heading text-lg font-bold text-foreground">
@@ -257,7 +412,7 @@ export function ScreeningOverview({
             {isStudent
               ? "Hanya pemeriksaan yang dibuat oleh akun Anda yang ditampilkan."
               : user?.role === "dosen"
-                ? "Hanya pemeriksaan dalam scope bimbingan akun Anda yang ditampilkan."
+                ? "Hanya pemeriksaan mahasiswa dalam cakupan bimbingan akun Anda yang ditampilkan."
                 : "Pemeriksaan tersedia sesuai hak administratif akun Anda."}
           </p>
         </div>
@@ -375,7 +530,7 @@ export function ScreeningOverview({
                             >
                               Detail
                             </Button>
-                            {mode === "monitoring" && isManager ? (
+                            {mode === "monitoring" && isReviewer ? (
                               <Button
                                 onClick={() =>
                                   router.push(
@@ -453,7 +608,7 @@ export function ScreeningOverview({
                     >
                       Detail Pemeriksaan
                     </Button>
-                    {mode === "monitoring" && isManager ? (
+                    {mode === "monitoring" && isReviewer ? (
                       <Button
                         className="mt-2 w-full"
                         onClick={() =>
@@ -477,21 +632,33 @@ export function ScreeningOverview({
               Pemeriksaan tidak ditemukan
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Coba ubah kata kunci, rentang tanggal, atau status tinjauan.
+              {query || dateFrom || dateTo || reviewStatus
+                ? "Coba ubah kata kunci, rentang tanggal, atau status tinjauan."
+                : "Belum ada catatan pemeriksaan yang tersimpan untuk akun ini."}
             </p>
-            <Button
-              className="mt-4"
-              onClick={() => {
-                setQuery("");
-                setDateFrom("");
-                setDateTo("");
-                setReviewStatus("");
-                setPage(1);
-              }}
-              variant="outline"
-            >
-              Hapus filter
-            </Button>
+            {query || dateFrom || dateTo || reviewStatus ? (
+              <Button
+                className="mt-4"
+                onClick={() => {
+                  setQuery("");
+                  setDateFrom("");
+                  setDateTo("");
+                  setReviewStatus("");
+                  setPage(1);
+                }}
+                variant="outline"
+              >
+                Hapus filter
+              </Button>
+            ) : canCreateRecords ? (
+              <Button
+                className="mt-4"
+                onClick={() => router.push("/stunting-screening/new")}
+              >
+                <Stethoscope aria-hidden="true" className="size-4" />
+                Tambah Pemeriksaan Pertama
+              </Button>
+            ) : null}
           </Card>
         )}
 
@@ -502,8 +669,10 @@ export function ScreeningOverview({
           >
             <Button
               aria-label="Halaman sebelumnya"
-              disabled={page === 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={safePage === 1}
+              onClick={() =>
+                setPage((current) => Math.max(1, Math.min(current, pageCount) - 1))
+              }
               size="sm"
               variant="outline"
             >
@@ -511,13 +680,15 @@ export function ScreeningOverview({
               Sebelumnya
             </Button>
             <span className="text-sm text-muted-foreground">
-              Halaman {page} dari {pageCount}
+              Halaman {safePage} dari {pageCount}
             </span>
             <Button
               aria-label="Halaman berikutnya"
-              disabled={page === pageCount}
+              disabled={safePage === pageCount}
               onClick={() =>
-                setPage((current) => Math.min(pageCount, current + 1))
+                setPage((current) =>
+                  Math.min(pageCount, Math.min(current, pageCount) + 1),
+                )
               }
               size="sm"
               variant="outline"
@@ -529,6 +700,46 @@ export function ScreeningOverview({
         ) : null}
       </Card>
 
+      {childModal.kind !== "closed" ? (
+        <ChildProfileModal
+          child={childModal.kind === "edit" ? childModal.child : null}
+          isAdmin={Boolean(isAdmin)}
+          key={`child-modal-${childModal.nonce}`}
+          mode={childModal.kind === "edit" ? "edit" : "create"}
+          onClose={() =>
+            setChildModal((prev) => ({
+              kind: "closed",
+              nonce: prev.nonce + 1,
+            }))
+          }
+          onSubmit={async (values) => {
+            if (childModal.kind === "edit") {
+              const result = await updateChildProfile({
+                childId: childModal.child.id,
+                name: values.name,
+                birthDate: values.birthDate,
+                gender: values.gender,
+              });
+              setFeedbackMessage(result.message);
+            } else {
+              const result = await createChildProfile({
+                name: values.name,
+                birthDate: values.birthDate,
+                gender: values.gender,
+                ownerStudentId: values.ownerStudentId,
+              });
+              setFeedbackMessage(result.message);
+            }
+            setChildModal((prev) => ({
+              kind: "closed",
+              nonce: prev.nonce + 1,
+            }));
+            router.refresh();
+          }}
+          open
+          students={students}
+        />
+      ) : null}
     </div>
   );
 }
@@ -549,4 +760,3 @@ function DataCell({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-

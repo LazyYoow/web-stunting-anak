@@ -2,19 +2,21 @@
 
 import {
   createContext,
-  useContext,
   useCallback,
+  useContext,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
+import {
+  sendAIMessageAction,
+  startAIConversationAction,
+} from "@/app/(screening)/actions";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useScreening } from "@/components/screening/screening-provider";
 import { canViewScreening } from "@/lib/utils/screening";
 import type {
   AIConversation,
-  AIConversationOwnerRole,
   AIConversationSession,
 } from "@/types/ai-conversation";
 import type { AIMessage } from "@/types/ai-message";
@@ -23,22 +25,6 @@ import type { UserRole } from "@/types/user";
 export type AIConversationViewer = {
   id: string;
   role: UserRole;
-};
-
-type CreateConversationInput = {
-  screeningId: string;
-  childId: string;
-  ownerId: string;
-  ownerRole: AIConversationOwnerRole;
-  contextSummary: string;
-};
-
-type AddMessageInput = {
-  conversationId: string;
-  screeningId: string;
-  viewer: AIConversationViewer;
-  role: AIMessage["role"];
-  content: string;
 };
 
 type AIConversationContextValue = {
@@ -51,12 +37,20 @@ type AIConversationContextValue = {
     screeningId: string,
     viewer: AIConversationViewer,
   ) => AIConversationSession | undefined;
-  createConversation: (input: CreateConversationInput) => AIConversation;
-  addMessage: (input: AddMessageInput) => AIMessage;
+  createConversation: (screeningId: string) => Promise<AIConversation>;
+  sendMessage: (
+    conversationId: string,
+    content: string,
+  ) => Promise<{
+    userMessage: AIMessage;
+    assistantMessage: AIMessage;
+  }>;
 };
 
 const AIConversationContext =
   createContext<AIConversationContextValue | null>(null);
+
+const EMPTY_SESSIONS: AIConversationSession[] = [];
 
 function canViewSession(
   session: AIConversationSession,
@@ -76,31 +70,36 @@ function canViewSession(
 
   return (
     viewer.role === "admin" ||
-    viewer.role === "dosen" &&
-    session.conversation.ownerRole === "mahasiswa"
+    (viewer.role === "dosen" &&
+      session.conversation.ownerRole === "mahasiswa")
   );
-}
-
-function createConversationTitle(content: string) {
-  const title = content.trim().replace(/\s+/g, " ");
-  return title.length > 52 ? `${title.slice(0, 49).trimEnd()}...` : title;
 }
 
 export function AIConversationProvider({
   children,
+  initialSessions = EMPTY_SESSIONS,
 }: {
   children: ReactNode;
+  initialSessions?: AIConversationSession[];
 }) {
   const { user } = useAuth();
   const { getScreeningById } = useScreening();
-  const [sessions, setSessions] = useState<AIConversationSession[]>([]);
-  const sessionsRef = useRef(sessions);
+  const [prevInitialSessions, setPrevInitialSessions] =
+    useState(initialSessions);
+  const [sessions, setSessions] =
+    useState<AIConversationSession[]>(initialSessions);
+
+  if (prevInitialSessions !== initialSessions) {
+    setPrevInitialSessions(initialSessions);
+    setSessions(initialSessions);
+  }
+
   const canAccessScreening = useCallback(
     (screeningId: string, viewer: AIConversationViewer) => {
       const screening = getScreeningById(screeningId);
       return Boolean(
         user &&
-          user.email === viewer.id &&
+          user.id === viewer.id &&
           user.role === viewer.role &&
           screening &&
           canViewScreening(screening, user),
@@ -108,6 +107,7 @@ export function AIConversationProvider({
     },
     [getScreeningById, user],
   );
+
   const value = useMemo<AIConversationContextValue>(
     () => ({
       getConversationsForScreening: (screeningId, viewer) => {
@@ -129,135 +129,56 @@ export function AIConversationProvider({
             canViewSession(session, screeningId, viewer),
         );
       },
-      createConversation: ({
-        screeningId,
-        childId,
-        ownerId,
-        ownerRole,
-        contextSummary,
-      }) => {
-        if (
-          !user ||
-          user.role !== "mahasiswa" ||
-          ownerRole !== "mahasiswa" ||
-          user.email !== ownerId ||
-          user.role !== ownerRole
-        ) {
-          throw new Error("Hanya mahasiswa pemilik pemeriksaan yang dapat membuat percakapan.");
-        }
-        if (
-          !screeningId ||
-          !childId ||
-          !ownerId ||
-          !contextSummary.trim()
-        ) {
-          throw new Error("Konteks pemeriksaan untuk percakapan belum lengkap.");
-        }
-        const screening = getScreeningById(screeningId);
-        if (
-          !screening ||
-          screening.childId !== childId ||
-          !canViewScreening(screening, user)
-        ) {
-          throw new Error("Pemeriksaan tidak dapat diakses untuk membuat percakapan.");
+      createConversation: async (screeningId) => {
+        const result = await startAIConversationAction({ screeningId });
+        if (!result.ok) {
+          throw new Error(result.message);
         }
 
-        const now = new Date().toISOString();
-        const id = `ai-conversation-${crypto.randomUUID()}`;
-        const session: AIConversationSession = {
-          conversation: {
-            id,
-            screeningId,
-            ownerId,
-            ownerRole,
-            title: "Percakapan baru",
-            createdAt: now,
-            updatedAt: now,
-          },
-          context: {
-            conversationId: id,
-            screeningId,
-            childId,
-            summary: contextSummary,
-            lastUpdatedAt: now,
-          },
-          messages: [],
-        };
-        const nextSessions = [session, ...sessionsRef.current];
-        sessionsRef.current = nextSessions;
-        setSessions(nextSessions);
-        return session.conversation;
+        setSessions((current) => [result.session, ...current]);
+        return result.session.conversation;
       },
-      addMessage: ({
-        conversationId,
-        screeningId,
-        viewer,
-        role,
-        content,
-      }) => {
-        if (!user || user.email !== viewer.id || user.role !== viewer.role) {
-          throw new Error("Sesi pengguna tidak memiliki akses ke percakapan ini.");
-        }
-        if (!canAccessScreening(screeningId, viewer)) {
-          throw new Error("Pemeriksaan ini berada di luar scope akses Anda.");
-        }
-        const normalizedContent = content.trim();
-        if (!normalizedContent) {
-          throw new Error("Pesan tidak boleh kosong.");
-        }
-
-        const currentSession = sessionsRef.current.find(
-          (session) =>
-            session.conversation.id === conversationId &&
-            canViewSession(session, screeningId, viewer),
-        );
-        if (
-          !currentSession ||
-          currentSession.conversation.ownerId !== viewer.id ||
-          currentSession.conversation.ownerRole !== viewer.role
-        ) {
-          throw new Error("Percakapan tidak dapat diakses untuk mengirim pesan.");
-        }
-
-        const message: AIMessage = {
-          id: `ai-message-${crypto.randomUUID()}`,
+      sendMessage: async (conversationId, content) => {
+        const result = await sendAIMessageAction({
           conversationId,
-          role,
-          content: normalizedContent,
-          createdAt: new Date().toISOString(),
-        };
-        const now = message.createdAt;
-        const isFirstUserMessage =
-          role === "user" &&
-          !currentSession.messages.some(
-            (existingMessage) => existingMessage.role === "user",
-          );
-        const updatedSession: AIConversationSession = {
-          ...currentSession,
-          conversation: {
-            ...currentSession.conversation,
-            title: isFirstUserMessage
-              ? createConversationTitle(normalizedContent)
-              : currentSession.conversation.title,
-            updatedAt: now,
-          },
-          context: {
-            ...currentSession.context,
-            lastUpdatedAt: now,
-          },
-          messages: [...currentSession.messages, message],
-        };
-        const nextSessions = sessionsRef.current.map((session) =>
-          session.conversation.id === conversationId
-            ? updatedSession
-            : session,
+          content,
+        });
+        if (!result.ok) {
+          throw new Error(result.message);
+        }
+
+        setSessions((current) =>
+          current.map((session) =>
+            session.conversation.id === conversationId
+              ? {
+                  ...session,
+                  conversation: {
+                    ...session.conversation,
+                    title: result.conversationTitle,
+                    updatedAt: result.updatedAt,
+                  },
+                  context: {
+                    ...session.context,
+                    summary: result.contextSummary,
+                    lastUpdatedAt: result.updatedAt,
+                  },
+                  messages: [
+                    ...session.messages,
+                    result.userMessage,
+                    result.assistantMessage,
+                  ],
+                }
+              : session,
+          ),
         );
-        sessionsRef.current = nextSessions;
-        setSessions(nextSessions);
-        return message;
+
+        return {
+          userMessage: result.userMessage,
+          assistantMessage: result.assistantMessage,
+        };
       },
     }),
-    [canAccessScreening, getScreeningById, sessions, user],
+    [canAccessScreening, sessions],
   );
 
   return (

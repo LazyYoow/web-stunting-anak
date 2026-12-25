@@ -76,6 +76,13 @@ test("dosen can access dosen routes, shared routes, and screening detail subrout
     action: "redirect",
     destination: "/dosen",
   });
+  assert.deepEqual(
+    resolveRouteAccess("/stunting-screening/skrining-2026-002/edit", "dosen"),
+    {
+      action: "redirect",
+      destination: "/dosen",
+    },
+  );
   assert.deepEqual(resolveRouteAccess("/admin", "dosen"), {
     action: "redirect",
     destination: "/dosen",

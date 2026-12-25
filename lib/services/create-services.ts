@@ -22,6 +22,7 @@ export function createServices(database: MySqlDatabase = db) {
       repositories.children,
       repositories.screenings,
       repositories.users,
+      repositories.assignments,
     ),
     screenings: new ScreeningsService(
       repositories.screenings,

@@ -65,7 +65,7 @@ export function ScreeningReport({ screeningId }: { screeningId: string }) {
     return <ScreeningNotFound />;
   }
 
-  const viewer = { id: user.email, role: user.role };
+  const viewer = { id: user.id, role: user.role };
   const histories = getScreeningsByChild(screening.childId).filter(
     (record) => canViewScreening(record, user),
   );

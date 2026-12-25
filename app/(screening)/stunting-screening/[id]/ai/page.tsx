@@ -1,8 +1,12 @@
 import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 import { AIChat } from "@/components/screening/ai-chat";
+import { AIConversationProvider } from "@/components/screening/ai-conversation-provider";
+import { ScreeningNotFound } from "@/components/screening/screening-not-found";
+import { ScreeningProvider } from "@/components/screening/screening-provider";
 import { Card } from "@/components/ui/card";
 import { requireCurrentUser } from "@/lib/auth/current-user";
+import { loadScreeningDetailWorkspace } from "@/lib/services/screening-workspace";
 
 function AIChatRouteLoading() {
   return (
@@ -18,9 +22,21 @@ async function AIChatRoute({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireCurrentUser();
+  const actor = await requireCurrentUser();
   const { id } = await params;
-  return <AIChat screeningId={id} />;
+  const workspace = await loadScreeningDetailWorkspace(actor, id);
+
+  if (!workspace) {
+    return <ScreeningNotFound />;
+  }
+
+  return (
+    <ScreeningProvider initialData={workspace}>
+      <AIConversationProvider initialSessions={workspace.aiSessions}>
+        <AIChat screeningId={workspace.targetScreeningId} />
+      </AIConversationProvider>
+    </ScreeningProvider>
+  );
 }
 
 export default function AIChatPage({

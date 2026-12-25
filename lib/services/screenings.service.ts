@@ -19,6 +19,7 @@ import {
   ForbiddenError,
 } from "./errors";
 import {
+  getCurrentDateString,
   normalizePage,
   requireDate,
   requirePositiveNumber,
@@ -119,20 +120,44 @@ export class ScreeningsService {
     return this.screenings.list(scopedFilters, normalizePage(page));
   }
 
-  async create(actorId: string, input: ScreeningCreateInput) {
-    await this.access.requireRole(actorId, "admin");
+  async create(
+    actorId: string,
+    input: Omit<ScreeningCreateInput, "studentId"> & { studentId?: string },
+  ) {
+    const actor = await this.access.requireRole(
+      actorId,
+      "admin",
+      "mahasiswa",
+    );
     const childId = requireUuid(input.childId, "childId");
-    const studentId = requireUuid(input.studentId, "studentId");
     const child = await this.children.findById(childId);
     if (!child) {
       throw new NotFoundError("Anak tidak ditemukan.");
     }
 
-    const student = await this.access.requireActor(studentId);
-    if (student.role !== "mahasiswa") {
-      throw new ValidationError("studentId harus merujuk ke akun mahasiswa.");
+    let studentId: DatabaseUuid;
+    if (actor.role === "mahasiswa") {
+      if (input.studentId !== undefined && input.studentId !== actor.id) {
+        throw new ForbiddenError();
+      }
+      if (child.ownerStudentId !== actor.id) {
+        throw new ForbiddenError(
+          "Anda hanya dapat menambahkan pemeriksaan pada profil anak milik Anda.",
+        );
+      }
+      studentId = actor.id;
+    } else {
+      studentId = requireUuid(input.studentId, "studentId");
+      const student = await this.access.requireActor(studentId);
+      if (student.role !== "mahasiswa") {
+        throw new ValidationError("studentId harus merujuk ke akun mahasiswa.");
+      }
     }
-    const normalized = normalizeScreeningInput(input, child);
+
+    const normalized = normalizeScreeningInput(
+      { ...input, studentId },
+      child,
+    );
 
     try {
       return await this.screenings.create({
@@ -211,14 +236,21 @@ export class ScreeningsService {
     screeningId: string,
     options: { confirmRelatedDataDeletion: boolean },
   ) {
-    await this.access.requireRole(actorId, "admin");
+    const actor = await this.access.requireRole(
+      actorId,
+      "admin",
+      "mahasiswa",
+    );
+    const { screeningId: id } = await this.access.requireScreeningAccess(
+      actor,
+      screeningId,
+    );
     if (options.confirmRelatedDataDeletion !== true) {
       throw new ConflictError(
         "Penghapusan skrining juga menghapus percakapan AI dan review terkait; konfirmasi eksplisit diperlukan.",
       );
     }
 
-    const id = requireUuid(screeningId, "screeningId");
     try {
       if (!(await this.screenings.delete(id))) {
         throw new NotFoundError("Skrining tidak ditemukan.");
@@ -317,7 +349,7 @@ function normalizeScreeningInput(
 }
 
 function validateExaminationDate(examinationDate: string, birthDate: string) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getCurrentDateString();
   if (examinationDate < birthDate) {
     throw new ValidationError(
       "examinationDate tidak boleh sebelum tanggal lahir anak.",

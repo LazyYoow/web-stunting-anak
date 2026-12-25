@@ -2,28 +2,26 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  LoaderCircle,
-  Save,
-} from "lucide-react";
+import { ArrowLeft, LoaderCircle, Save } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { useScreening } from "@/components/screening/screening-provider";
-import { canViewScreening } from "@/lib/utils/screening";
 import { ScreeningNotFound } from "@/components/screening/screening-not-found";
+import { useScreening } from "@/components/screening/screening-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import {
+  canManageChildProfile,
+  canManageScreeningRecord,
+} from "@/lib/utils/screening";
 import type {
-  ChildProfile,
   ChildGender,
   MeasurementMethod,
-  NewScreeningRecord,
 } from "@/types/screening";
 
 type ScreeningFormProps = {
+  initialSelectedChildId?: string;
   screeningId?: string;
 };
 
@@ -35,7 +33,8 @@ type ConditionField =
   | "sanitationCondition"
   | "socioeconomicCondition"
   | "observationNotes";
-type FormField = ConditionField
+type FormField =
+  | ConditionField
   | "childName"
   | "birthDate"
   | "gender"
@@ -44,6 +43,7 @@ type FormField = ConditionField
   | "height"
   | "measurementMethod"
   | "childId"
+  | "studentId"
   | "confirmation";
 type FormErrors = Partial<Record<FormField, string>>;
 
@@ -116,10 +116,7 @@ function getLocalDate(value: Date) {
 
 function isValidDate(value: string) {
   const date = new Date(`${value}T00:00:00`);
-  return (
-    !Number.isNaN(date.getTime()) &&
-    getLocalDate(date) === value
-  );
+  return !Number.isNaN(date.getTime()) && getLocalDate(date) === value;
 }
 
 function formatDateForForm(value: string) {
@@ -130,28 +127,7 @@ function formatDateForForm(value: string) {
   });
 }
 
-function createChildCode(
-  existingCodes: string[],
-  examinationDate: string,
-) {
-  const year = examinationDate.slice(2, 4);
-  const prefix = `ANK-${year}-`;
-  const highestNumber = existingCodes.reduce((highest, code) => {
-    if (!code.startsWith(prefix)) return highest;
-    const number = Number(code.slice(prefix.length));
-    return Number.isInteger(number) ? Math.max(highest, number) : highest;
-  }, 0);
-
-  return `${prefix}${String(highestNumber + 1).padStart(3, "0")}`;
-}
-
-function InlineError({
-  id,
-  message,
-}: {
-  id: string;
-  message?: string;
-}) {
+function InlineError({ id, message }: { id: string; message?: string }) {
   return message ? (
     <p className="text-sm text-rose-700" id={id}>
       {message}
@@ -159,18 +135,23 @@ function InlineError({
   ) : null;
 }
 
-export function ScreeningForm({ screeningId }: ScreeningFormProps) {
+export function ScreeningForm({
+  initialSelectedChildId,
+  screeningId,
+}: ScreeningFormProps) {
   const router = useRouter();
   const { isLoading, user } = useAuth();
   const {
-    addChild,
-    addScreening,
+    createScreening,
     getChildById,
     getChildren,
     getScreeningById,
+    getStudents,
     updateScreening,
   } = useScreening();
+
   const children = getChildren();
+  const students = getStudents();
   const editingScreening = screeningId
     ? getScreeningById(screeningId)
     : undefined;
@@ -178,21 +159,40 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
     ? getChildById(editingScreening.childId)
     : undefined;
   const isEditing = Boolean(screeningId);
-  const isManager = user?.role === "admin" || user?.role === "dosen";
+  const isAdmin = user?.role === "admin";
+  const hasPreselectedChild = Boolean(
+    !isEditing &&
+      initialSelectedChildId &&
+      children.some((item) => item.id === initialSelectedChildId),
+  );
+
   const hasFormAccess = isEditing
     ? Boolean(
-        isManager &&
-          editingScreening &&
-          canViewScreening(editingScreening, user),
+        editingScreening &&
+          editingChild &&
+          canManageScreeningRecord(editingScreening, user),
       )
-    : user?.role === "mahasiswa";
-  const [childMode, setChildMode] = useState<ChildMode>("new");
-  const [selectedChildId, setSelectedChildId] = useState("");
+    : Boolean(user && (user.role === "mahasiswa" || user.role === "admin"));
+
+  const canEditLinkedChild = Boolean(
+    isEditing && editingChild && canManageChildProfile(editingChild, user),
+  );
+
+  const [childMode, setChildMode] = useState<ChildMode>(
+    hasPreselectedChild ? "existing" : "new",
+  );
+  const [selectedChildId, setSelectedChildId] = useState(
+    hasPreselectedChild ? (initialSelectedChildId ?? "") : "",
+  );
+  const [selectedStudentId, setSelectedStudentId] = useState(
+    students[0]?.id ?? "",
+  );
   const [confirmed, setConfirmed] = useState(Boolean(screeningId));
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [editedValues, setEditedValues] = useState<FormValues | null>(null);
+
   const emptyValues: FormValues = {
     childName: "",
     birthDate: "",
@@ -232,20 +232,36 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
     if (isLoading) return;
     if (!user) {
       router.replace("/login");
-    } else if (!hasFormAccess) {
+    } else if (!isEditing && !hasFormAccess) {
       router.replace(`/${user.role}`);
     }
-  }, [hasFormAccess, isLoading, router, user]);
+  }, [hasFormAccess, isEditing, isLoading, router, user]);
 
   const activeChildMode = isEditing ? "existing" : childMode;
   const activeChildId = isEditing
-    ? editingScreening?.childId ?? ""
+    ? (editingScreening?.childId ?? "")
     : selectedChildId;
   const selectedChild = children.find((child) => child.id === activeChildId);
-  const canRenderForm =
+
+  if (
+    isEditing &&
     !isLoading &&
-    hasFormAccess &&
-    (!isEditing || Boolean(editingScreening && editingChild));
+    (!editingScreening || !editingChild || !hasFormAccess)
+  ) {
+    return <ScreeningNotFound />;
+  }
+
+  if (isLoading || !hasFormAccess) {
+    return (
+      <div
+        aria-live="polite"
+        className="flex min-h-60 items-center justify-center gap-3 text-sm text-muted-foreground"
+      >
+        <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
+        Memeriksa akses pengguna...
+      </div>
+    );
+  }
 
   function setField<K extends keyof FormValues>(
     field: K,
@@ -266,23 +282,28 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
   function validateForm() {
     const nextErrors: FormErrors = {};
     const examinationDate = values.examinationDate;
-    const birthDate =
-      activeChildMode === "new"
-        ? values.birthDate
-        : selectedChild?.birthDate ?? "";
+    const isEditingChildFields =
+      activeChildMode === "new" || (isEditing && canEditLinkedChild);
+    const birthDate = isEditingChildFields
+      ? values.birthDate
+      : (selectedChild?.birthDate ?? "");
 
-    if (activeChildMode === "existing" && !selectedChild) {
+    if (!isEditing && activeChildMode === "existing" && !selectedChild) {
       nextErrors.childId = "Pilih profil anak terlebih dahulu.";
     }
-    if (activeChildMode === "new" && !values.childName.trim()) {
-      nextErrors.childName = "Nama atau kode anonim anak wajib diisi.";
+    if (!isEditing && isAdmin && !selectedStudentId.trim()) {
+      nextErrors.studentId =
+        "Pilih mahasiswa pemeriksa untuk catatan skrining ini.";
     }
-    if (activeChildMode === "new" && !birthDate) {
+    if (isEditingChildFields && !values.childName.trim()) {
+      nextErrors.childName = "Nama panggilan atau inisial anak wajib diisi.";
+    }
+    if (isEditingChildFields && !birthDate) {
       nextErrors.birthDate = "Tanggal lahir wajib diisi.";
-    } else if (activeChildMode === "new" && !isValidDate(birthDate)) {
+    } else if (isEditingChildFields && !isValidDate(birthDate)) {
       nextErrors.birthDate = "Tanggal lahir tidak valid.";
     }
-    if (activeChildMode === "new" && !values.gender) {
+    if (isEditingChildFields && !values.gender) {
       nextErrors.gender = "Pilih jenis kelamin anak.";
     }
     if (!examinationDate) {
@@ -305,14 +326,20 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
     }
     if (!values.weight.trim()) {
       nextErrors.weight = "Berat badan wajib diisi.";
-    } else if (!Number.isFinite(Number(values.weight)) || Number(values.weight) <= 0) {
+    } else if (
+      !Number.isFinite(Number(values.weight)) ||
+      Number(values.weight) <= 0
+    ) {
       nextErrors.weight = "Berat badan harus berupa angka positif dalam kg.";
     }
     if (!values.height.trim()) {
-      nextErrors.height = "Tinggi/panjang badan wajib diisi.";
-    } else if (!Number.isFinite(Number(values.height)) || Number(values.height) <= 0) {
+      nextErrors.height = "Tinggi atau panjang badan wajib diisi.";
+    } else if (
+      !Number.isFinite(Number(values.height)) ||
+      Number(values.height) <= 0
+    ) {
       nextErrors.height =
-        "Tinggi/panjang badan harus berupa angka positif dalam cm.";
+        "Tinggi atau panjang badan harus berupa angka positif dalam cm.";
     }
     if (!values.measurementMethod) {
       nextErrors.measurementMethod = "Pilih metode pengukuran.";
@@ -324,9 +351,9 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
     return nextErrors;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!user || !hasFormAccess) return;
+    if (!user || !hasFormAccess || isSaving) return;
 
     const validationErrors = validateForm();
     setErrors(validationErrors);
@@ -335,50 +362,62 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
       return;
     }
 
+    const measurementMethod =
+      values.measurementMethod === "standing" ||
+      values.measurementMethod === "lying"
+        ? values.measurementMethod
+        : undefined;
+    const gender =
+      values.gender === "male" || values.gender === "female"
+        ? values.gender
+        : undefined;
+
+    if (!measurementMethod) {
+      setSubmitError("Pilih metode pengukuran.");
+      return;
+    }
+
     setIsSaving(true);
     setSubmitError("");
 
     try {
-      const gender =
-        values.gender === "male" || values.gender === "female"
-          ? values.gender
-          : undefined;
-      const measurementMethod =
-        values.measurementMethod === "standing" ||
-        values.measurementMethod === "lying"
-          ? values.measurementMethod
-          : undefined;
-
-      if (!measurementMethod) {
-        throw new Error("Pilih metode pengukuran.");
-      }
-
-      let child: ChildProfile | undefined;
-      if (isEditing || activeChildMode === "existing") {
-        child = selectedChild;
-      } else {
-        if (!gender) {
-          throw new Error("Pilih jenis kelamin anak.");
-        }
-        child = addChild({
-          code: createChildCode(
-            children.map(({ code }) => code),
-            values.examinationDate,
-          ),
-          name: values.childName.trim(),
-          birthDate: values.birthDate,
-          gender,
+      if (screeningId) {
+        await updateScreening({
+          screeningId,
+          ...(canEditLinkedChild
+            ? {
+                childName: values.childName.trim(),
+                birthDate: values.birthDate,
+                gender,
+              }
+            : {}),
+          examinationDate: values.examinationDate,
+          weight: Number(values.weight),
+          height: Number(values.height),
+          measurementMethod,
+          breastfeedingHistory: values.breastfeedingHistory.trim(),
+          dietaryPattern: values.dietaryPattern.trim(),
+          diseaseHistory: values.diseaseHistory.trim(),
+          sanitationCondition: values.sanitationCondition.trim(),
+          socioeconomicCondition: values.socioeconomicCondition.trim(),
+          observationNotes: values.observationNotes.trim(),
         });
-      }
-
-      if (!child) {
-        throw new Error(
-          "Profil anak tidak tersedia. Periksa kembali pilihan anak.",
+        router.push(
+          `/stunting-screening/${encodeURIComponent(screeningId)}?updated=1`,
         );
+        router.refresh();
+        return;
       }
 
-      const screeningValues = {
-        childId: child.id,
+      const created = await createScreening({
+        childMode: activeChildMode,
+        childId:
+          activeChildMode === "existing" ? selectedChild?.id : undefined,
+        childName:
+          activeChildMode === "new" ? values.childName.trim() : undefined,
+        birthDate: activeChildMode === "new" ? values.birthDate : undefined,
+        gender: activeChildMode === "new" ? gender : undefined,
+        studentId: isAdmin ? selectedStudentId : user.id,
         examinationDate: values.examinationDate,
         weight: Number(values.weight),
         height: Number(values.height),
@@ -389,28 +428,11 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
         sanitationCondition: values.sanitationCondition.trim(),
         socioeconomicCondition: values.socioeconomicCondition.trim(),
         observationNotes: values.observationNotes.trim(),
-      };
-
-      if (screeningId) {
-        updateScreening(screeningId, screeningValues);
-        router.push(`/stunting-screening/${encodeURIComponent(screeningId)}`);
-        return;
-      }
-
-      if (user.role !== "mahasiswa") {
-        throw new Error("Hanya mahasiswa yang dapat membuat pemeriksaan.");
-      }
-
-      const screening: NewScreeningRecord = {
-        ...screeningValues,
-        studentId: user.email,
-        studentName: user.name,
-        reviewStatus: "pending",
-      };
-      const createdScreening = addScreening(screening);
+      });
       router.push(
-        `/stunting-screening?created=${encodeURIComponent(createdScreening.id)}`,
+        `/stunting-screening?created=${encodeURIComponent(created.screening.id)}`,
       );
+      router.refresh();
     } catch (error) {
       setIsSaving(false);
       setSubmitError(
@@ -421,34 +443,13 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
     }
   }
 
-  if (
-    isEditing &&
-    !isLoading &&
-    isManager &&
-    (!editingScreening || !editingChild)
-  ) {
-    return <ScreeningNotFound />;
-  }
-
-  if (!canRenderForm) {
-    return (
-      <div
-        aria-live="polite"
-        className="flex min-h-60 items-center justify-center gap-3 text-sm text-muted-foreground"
-      >
-        <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
-        Memeriksa akses pengguna...
-      </div>
-    );
-  }
-
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
         description={
           isEditing
-            ? "Perbarui data pemeriksaan menggunakan form yang sama dengan input pemeriksaan."
-            : "Catat data pengukuran dan informasi yang diperoleh saat kegiatan pembelajaran."
+            ? "Perbarui data identitas anak, antropometri, dan catatan observasi pada basis data MySQL."
+            : "Catat data pengukuran dan informasi yang diperoleh saat kegiatan pembelajaran ke basis data MySQL."
         }
         eyebrow="Skrining edukatif"
         title={isEditing ? "Edit Pemeriksaan" : "Tambah Pemeriksaan"}
@@ -456,7 +457,7 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
 
       <p className="rounded-xl border border-secondary/20 bg-secondary/5 px-4 py-3 text-sm leading-6 text-muted-foreground">
         Data simulasi ini bukan diagnosis medis. Gunakan nama panggilan atau
-        kode anonim dan jangan masukkan informasi yang dapat mengidentifikasi
+        inisial anonim dan jangan masukkan informasi yang dapat mengidentifikasi
         keluarga.
       </p>
 
@@ -472,96 +473,215 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
               </h2>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
                 {isEditing
-                  ? "Profil anak tetap terhubung dengan pemeriksaan ini."
-                  : "Pilih profil yang tersedia atau buat profil baru. Profil baru akan memperoleh kode anonim secara otomatis."}
+                  ? "Profil anak terhubung dengan pemeriksaan ini. Anda dapat memperbarui nama panggilan, tanggal lahir, dan jenis kelamin jika diperlukan."
+                  : "Pilih profil yang tersedia atau buat profil baru. Profil baru akan memperoleh kode anonim secara otomatis dari server."}
               </p>
             </div>
           </div>
 
+          {!isEditing && isAdmin ? (
+            <div className="grid gap-2">
+              <label
+                className="text-sm font-medium text-foreground"
+                htmlFor="screening-student-id"
+              >
+                Mahasiswa pemeriksa
+              </label>
+              <select
+                aria-describedby={
+                  errors.studentId ? "screening-student-error" : undefined
+                }
+                aria-invalid={Boolean(errors.studentId)}
+                className={`min-h-11 w-full rounded-xl border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 ${errors.studentId ? "border-rose-500" : "border-border"}`}
+                id="screening-student-id"
+                onChange={(event) => {
+                  setSelectedStudentId(event.currentTarget.value);
+                  setErrors((current) => {
+                    const next = { ...current };
+                    delete next.studentId;
+                    return next;
+                  });
+                  setSubmitError("");
+                }}
+                required
+                value={selectedStudentId}
+              >
+                <option value="">Pilih mahasiswa pemeriksa</option>
+                {students.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.name} ({student.email})
+                  </option>
+                ))}
+              </select>
+              <InlineError
+                id="screening-student-error"
+                message={errors.studentId}
+              />
+            </div>
+          ) : null}
+
           {!isEditing ? (
             <fieldset className="grid gap-3 sm:grid-cols-2">
-            <legend className="sr-only">Pilih sumber profil anak</legend>
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-              <input
-                checked={childMode === "new"}
-                className="mt-1 accent-primary"
-                name="child-mode"
-                onChange={() => {
-                  setChildMode("new");
-                  setErrors((current) => {
-                    const next = { ...current };
-                    delete next.childId;
-                    return next;
-                  });
-                }}
-                type="radio"
-                value="new"
-              />
-              <span>
-                <span className="block text-sm font-semibold text-foreground">
-                  Profil anak baru
+              <legend className="sr-only">Pilih sumber profil anak</legend>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                <input
+                  checked={childMode === "new"}
+                  className="mt-1 accent-primary"
+                  name="child-mode"
+                  onChange={() => {
+                    setChildMode("new");
+                    setErrors((current) => {
+                      const next = { ...current };
+                      delete next.childId;
+                      return next;
+                    });
+                  }}
+                  type="radio"
+                  value="new"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-foreground">
+                    Profil anak baru
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                    Masukkan identitas anonim untuk pemeriksaan baru.
+                  </span>
                 </span>
-                <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                  Masukkan identitas anonim untuk pemeriksaan baru.
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                <input
+                  checked={childMode === "existing"}
+                  className="mt-1 accent-primary"
+                  disabled={children.length === 0}
+                  name="child-mode"
+                  onChange={() => {
+                    setChildMode("existing");
+                    setErrors((current) => {
+                      const next = { ...current };
+                      delete next.childName;
+                      delete next.birthDate;
+                      delete next.gender;
+                      return next;
+                    });
+                  }}
+                  type="radio"
+                  value="existing"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-foreground">
+                    Profil anak terdaftar
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                    Gunakan profil yang sudah ada untuk pemeriksaan lanjutan.
+                  </span>
                 </span>
-              </span>
-            </label>
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-              <input
-                checked={childMode === "existing"}
-                className="mt-1 accent-primary"
-                disabled={children.length === 0}
-                name="child-mode"
-                onChange={() => {
-                  setChildMode("existing");
-                  setErrors((current) => {
-                    const next = { ...current };
-                    delete next.childName;
-                    delete next.birthDate;
-                    delete next.gender;
-                    return next;
-                  });
-                }}
-                type="radio"
-                value="existing"
-              />
-              <span>
-                <span className="block text-sm font-semibold text-foreground">
-                  Profil anak terdaftar
-                </span>
-                <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                  Gunakan profil yang sudah ada untuk pemeriksaan lanjutan.
-                </span>
-              </span>
-            </label>
+              </label>
             </fieldset>
           ) : null}
 
           {isEditing && editingChild ? (
-          <div className="rounded-xl bg-muted-background p-4 text-sm">
-            <p className="font-semibold text-foreground">
-              {editingChild.name} · {editingChild.code}
-            </p>
-            <p className="mt-1 text-muted-foreground">
-              Tanggal lahir: {formatDateForForm(editingChild.birthDate)} ·
-              Jenis kelamin:{" "}
-              {editingChild.gender === "male" ? "Laki-laki" : "Perempuan"}
-            </p>
-          </div>
+            canEditLinkedChild ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted-background px-4 py-3 text-sm">
+                  <Badge tone="primary">{editingChild.code}</Badge>
+                  <span className="text-muted-foreground">
+                    Kode anonim bersifat tetap untuk menjaga kesinambungan
+                    riwayat pertumbuhan.
+                  </span>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <Input
+                      autoComplete="off"
+                      error={errors.childName}
+                      hint="Gunakan nama panggilan atau inisial anonim, bukan nama lengkap."
+                      id="child-name"
+                      label="Nama panggilan atau inisial anak"
+                      maxLength={100}
+                      onChange={(event) =>
+                        setField("childName", event.currentTarget.value)
+                      }
+                      placeholder="Contoh: Anak A"
+                      required
+                      value={values.childName}
+                    />
+                  </div>
+                  <Input
+                    error={errors.birthDate}
+                    id="child-birth-date"
+                    label="Tanggal lahir"
+                    max={values.examinationDate || getLocalDate(new Date())}
+                    onChange={(event) =>
+                      setField("birthDate", event.currentTarget.value)
+                    }
+                    required
+                    type="date"
+                    value={values.birthDate}
+                  />
+                  <div className="grid gap-2">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="child-gender"
+                    >
+                      Jenis kelamin
+                    </label>
+                    <select
+                      aria-describedby={
+                        errors.gender ? "child-gender-error" : undefined
+                      }
+                      aria-invalid={Boolean(errors.gender)}
+                      className={`min-h-11 w-full rounded-xl border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 ${errors.gender ? "border-rose-500" : "border-border"}`}
+                      id="child-gender"
+                      onChange={(event) =>
+                        setField(
+                          "gender",
+                          event.currentTarget.value === "male"
+                            ? "male"
+                            : event.currentTarget.value === "female"
+                              ? "female"
+                              : "",
+                        )
+                      }
+                      required
+                      value={values.gender}
+                    >
+                      <option value="">Pilih jenis kelamin</option>
+                      <option value="male">Laki-laki</option>
+                      <option value="female">Perempuan</option>
+                    </select>
+                    <InlineError
+                      id="child-gender-error"
+                      message={errors.gender}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-muted-background p-4 text-sm">
+                <p className="font-semibold text-foreground">
+                  {editingChild.name} · {editingChild.code}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  Tanggal lahir: {formatDateForForm(editingChild.birthDate)} ·
+                  Jenis kelamin:{" "}
+                  {editingChild.gender === "male" ? "Laki-laki" : "Perempuan"}
+                </p>
+              </div>
+            )
           ) : activeChildMode === "new" ? (
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Input
                   autoComplete="off"
                   error={errors.childName}
-                  hint="Gunakan nama panggilan atau kode anonim, bukan nama lengkap."
+                  hint="Gunakan nama panggilan atau inisial anonim, bukan nama lengkap."
                   id="child-name"
-                  label="Nama anak atau kode anonim"
+                  label="Nama panggilan atau inisial anak"
                   maxLength={100}
                   onChange={(event) =>
                     setField("childName", event.currentTarget.value)
                   }
-                  placeholder="Contoh: Anak I atau ANK-26-009"
+                  placeholder="Contoh: Anak I"
                   required
                   value={values.childName}
                 />
@@ -586,7 +706,9 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
                   Jenis kelamin
                 </label>
                 <select
-                  aria-describedby={errors.gender ? "child-gender-error" : undefined}
+                  aria-describedby={
+                    errors.gender ? "child-gender-error" : undefined
+                  }
                   aria-invalid={Boolean(errors.gender)}
                   className={`min-h-11 w-full rounded-xl border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 ${errors.gender ? "border-rose-500" : "border-border"}`}
                   id="child-gender"
@@ -607,10 +729,7 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
                   <option value="male">Laki-laki</option>
                   <option value="female">Perempuan</option>
                 </select>
-                <InlineError
-                  id="child-gender-error"
-                  message={errors.gender}
-                />
+                <InlineError id="child-gender-error" message={errors.gender} />
               </div>
             </div>
           ) : (
@@ -630,7 +749,14 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
                   className={`min-h-11 w-full rounded-xl border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 ${errors.childId ? "border-rose-500" : "border-border"}`}
                   id="existing-child"
                   onChange={(event) => {
-                    setSelectedChildId(event.currentTarget.value);
+                    const nextChildId = event.currentTarget.value;
+                    setSelectedChildId(nextChildId);
+                    const matched = children.find(
+                      (item) => item.id === nextChildId,
+                    );
+                    if (isAdmin && matched?.ownerStudentId) {
+                      setSelectedStudentId(matched.ownerStudentId);
+                    }
                     setErrors((current) => {
                       const next = { ...current };
                       delete next.childId;
@@ -659,8 +785,11 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
                     {selectedChild.name} · {selectedChild.code}
                   </p>
                   <p className="mt-1 text-muted-foreground">
-                    Tanggal lahir: {selectedChild.birthDate} · Jenis kelamin:{" "}
-                    {selectedChild.gender === "male" ? "Laki-laki" : "Perempuan"}
+                    Tanggal lahir: {formatDateForForm(selectedChild.birthDate)}{" "}
+                    · Jenis kelamin:{" "}
+                    {selectedChild.gender === "male"
+                      ? "Laki-laki"
+                      : "Perempuan"}
                   </p>
                 </div>
               ) : null}
@@ -702,8 +831,10 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
               id="screening-weight"
               label="Berat badan (kg)"
               min="0"
-              onChange={(event) => setField("weight", event.currentTarget.value)}
-              placeholder="Contoh: 10,5"
+              onChange={(event) =>
+                setField("weight", event.currentTarget.value)
+              }
+              placeholder="Contoh: 10.5"
               required
               step="any"
               type="number"
@@ -714,8 +845,10 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
               id="screening-height"
               label="Tinggi/panjang badan (cm)"
               min="0"
-              onChange={(event) => setField("height", event.currentTarget.value)}
-              placeholder="Contoh: 80,2"
+              onChange={(event) =>
+                setField("height", event.currentTarget.value)
+              }
+              placeholder="Contoh: 80.2"
               required
               step="any"
               type="number"
@@ -730,7 +863,9 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
               </label>
               <select
                 aria-describedby={
-                  errors.measurementMethod ? "measurement-method-error" : undefined
+                  errors.measurementMethod
+                    ? "measurement-method-error"
+                    : undefined
                 }
                 aria-invalid={Boolean(errors.measurementMethod)}
                 className={`min-h-11 w-full rounded-xl border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 ${errors.measurementMethod ? "border-rose-500" : "border-border"}`}
@@ -778,10 +913,7 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
 
           <div className="grid gap-5 sm:grid-cols-2">
             {conditionFields.map(({ field, helper, label, placeholder }) => (
-              <div
-                className="grid gap-2"
-                key={field}
-              >
+              <div className="grid gap-2" key={field}>
                 <label
                   className="text-sm font-medium text-foreground"
                   htmlFor={field}
@@ -820,7 +952,7 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
                 Konfirmasi Data
               </h2>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Tinjau ringkasan sebelum pemeriksaan disimpan.
+                Tinjau ringkasan sebelum pemeriksaan disimpan ke server.
               </p>
             </div>
           </div>
@@ -836,19 +968,25 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
               <SummaryItem
                 label="Anak"
                 value={
-                  activeChildMode === "existing"
-                    ? selectedChild
-                      ? `${selectedChild.name} · ${selectedChild.code}`
-                      : "Belum dipilih"
-                    : values.childName.trim() || "Belum diisi"
+                  isEditing && editingChild
+                    ? `${canEditLinkedChild ? values.childName.trim() || editingChild.name : editingChild.name} · ${editingChild.code}`
+                    : activeChildMode === "existing"
+                      ? selectedChild
+                        ? `${selectedChild.name} · ${selectedChild.code}`
+                        : "Belum dipilih"
+                      : values.childName.trim() || "Belum diisi"
                 }
               />
               <SummaryItem
                 label="Tanggal lahir"
                 value={
-                  activeChildMode === "existing"
-                    ? selectedChild?.birthDate ?? "—"
-                    : values.birthDate || "Belum diisi"
+                  isEditing && editingChild
+                    ? (canEditLinkedChild
+                        ? values.birthDate
+                        : editingChild.birthDate) || "Belum diisi"
+                    : activeChildMode === "existing"
+                      ? (selectedChild?.birthDate ?? "Belum dipilih")
+                      : values.birthDate || "Belum diisi"
                 }
               />
               <SummaryItem
@@ -893,8 +1031,8 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
                 type="checkbox"
               />
               <span>
-                Saya telah memastikan data yang dimasukkan sesuai informasi
-                yang diperoleh dan tidak memuat identitas sensitif.
+                Saya telah memastikan data yang dimasukkan sesuai informasi yang
+                diperoleh dan tidak memuat identitas sensitif.
               </span>
             </label>
             <InlineError
@@ -916,7 +1054,13 @@ export function ScreeningForm({ screeningId }: ScreeningFormProps) {
           <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
             <Button
               disabled={isSaving}
-              onClick={() => router.push("/stunting-screening")}
+              onClick={() =>
+                router.push(
+                  isEditing && screeningId
+                    ? `/stunting-screening/${encodeURIComponent(screeningId)}`
+                    : "/stunting-screening",
+                )
+              }
               type="button"
               variant="outline"
             >

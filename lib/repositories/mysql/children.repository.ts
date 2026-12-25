@@ -1,15 +1,20 @@
 import "server-only";
 
-import { asc, count, like, or, eq } from "drizzle-orm";
-import { children } from "@/lib/db/schema";
+import { and, asc, count, eq, inArray, like, or } from "drizzle-orm";
+import { children, screeningRecords } from "@/lib/db/schema";
 import type { DatabaseUuid } from "@/types/identity";
 import type {
+  ChildListScope,
   ChildRecordUpdate,
   ChildRepository,
   NewChildRecord,
   PageRequest,
 } from "../contracts";
 import { executeQuery, newDatabaseId, pageQuery, type MySqlDatabase } from "./shared";
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 export class MySqlChildRepository implements ChildRepository {
   constructor(private readonly database: MySqlDatabase) {}
@@ -32,13 +37,53 @@ export class MySqlChildRepository implements ChildRepository {
     return rows[0];
   }
 
-  async list(page: PageRequest, search?: string) {
-    const filter = search
-      ? or(
-          like(children.childCode, `%${search}%`),
-          like(children.name, `%${search}%`),
-        )
-      : undefined;
+  async listCodesByPrefix(prefix: string) {
+    const rows = await executeQuery(
+      this.database
+        .select({ childCode: children.childCode })
+        .from(children)
+        .where(like(children.childCode, `${escapeLikePattern(prefix)}%`)),
+    );
+    return rows.map((row) => row.childCode);
+  }
+
+  async list(page: PageRequest, search?: string, scope?: ChildListScope) {
+    if (
+      scope?.accessibleByStudentIds &&
+      scope.accessibleByStudentIds.length === 0
+    ) {
+      return { items: [], total: 0, limit: page.limit, offset: page.offset };
+    }
+
+    const conditions = [
+      scope?.ownerStudentId
+        ? eq(children.ownerStudentId, scope.ownerStudentId)
+        : undefined,
+      scope?.accessibleByStudentIds
+        ? or(
+            inArray(children.ownerStudentId, [...scope.accessibleByStudentIds]),
+            inArray(
+              children.id,
+              this.database
+                .select({ childId: screeningRecords.childId })
+                .from(screeningRecords)
+                .where(
+                  inArray(screeningRecords.studentId, [
+                    ...scope.accessibleByStudentIds,
+                  ]),
+                ),
+            ),
+          )
+        : undefined,
+      search
+        ? or(
+            like(children.childCode, `%${escapeLikePattern(search)}%`),
+            like(children.name, `%${escapeLikePattern(search)}%`),
+          )
+        : undefined,
+    ].filter((condition) => condition !== undefined);
+
+    const filter = conditions.length > 0 ? and(...conditions) : undefined;
 
     return pageQuery(
       this.database

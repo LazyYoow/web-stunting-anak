@@ -8,6 +8,7 @@ import type {
   UserRepository,
 } from "@/lib/repositories/contracts";
 import type { DatabaseScreeningReview } from "@/types/database";
+import type { DatabaseUuid } from "@/types/identity";
 import { AccessControl } from "./access-control";
 import {
   ForbiddenError,
@@ -75,32 +76,35 @@ export class ScreeningReviewsService {
     screeningId: string,
     input: ReviewInput,
   ) {
-    const lecturer = await this.access.requireRole(actorId, "dosen");
+    const reviewer = await this.access.requireRole(actorId, "dosen", "admin");
     const { screeningId: id, screening } =
-      await this.access.requireScreeningAccess(lecturer, screeningId);
-    if (!(await this.assignments.exists(lecturer.id, screening.studentId))) {
+      await this.access.requireScreeningAccess(reviewer, screeningId);
+    if (
+      reviewer.role === "dosen" &&
+      !(await this.assignments.exists(reviewer.id, screening.studentId))
+    ) {
       throw new ForbiddenError();
     }
 
     const normalized = normalizeReviewInput(input);
     const existing = await this.reviews.findByScreeningAndLecturer(
       id,
-      lecturer.id,
+      reviewer.id,
     );
     try {
-      if (existing) {
-        const updated = await this.reviews.update(existing.id, normalized);
-        if (!updated) {
-          throw new NotFoundError("Review tidak ditemukan.");
-        }
-        return updated;
+      const saved = existing
+        ? await this.reviews.update(existing.id, normalized)
+        : await this.reviews.create({
+            screeningId: id,
+            lecturerId: reviewer.id,
+            ...normalized,
+          });
+      if (!saved) {
+        throw new NotFoundError("Review tidak ditemukan.");
       }
 
-      return await this.reviews.create({
-        screeningId: id,
-        lecturerId: lecturer.id,
-        ...normalized,
-      });
+      await this.syncScreeningReviewStatus(id);
+      return saved;
     } catch (error) {
       mapDatabaseConflict(error);
     }
@@ -111,21 +115,23 @@ export class ScreeningReviewsService {
     reviewId: string,
     input: Partial<ReviewInput>,
   ) {
-    const lecturer = await this.access.requireRole(actorId, "dosen");
+    const reviewer = await this.access.requireRole(actorId, "dosen", "admin");
     const id = requireUuid(reviewId, "reviewId");
     const existing = await this.reviews.findById(id);
     if (!existing) {
       throw new NotFoundError("Review tidak ditemukan.");
     }
-    if (existing.lecturerId !== lecturer.id) {
-      throw new ForbiddenError();
-    }
-    const { screening } = await this.access.requireScreeningAccess(
-      lecturer,
-      existing.screeningId,
-    );
-    if (!(await this.assignments.exists(lecturer.id, screening.studentId))) {
-      throw new ForbiddenError();
+    if (reviewer.role === "dosen") {
+      if (existing.lecturerId !== reviewer.id) {
+        throw new ForbiddenError();
+      }
+      const { screening } = await this.access.requireScreeningAccess(
+        reviewer,
+        existing.screeningId,
+      );
+      if (!(await this.assignments.exists(reviewer.id, screening.studentId))) {
+        throw new ForbiddenError();
+      }
     }
 
     const normalized = normalizeReviewInput(input, true);
@@ -138,6 +144,8 @@ export class ScreeningReviewsService {
       if (!updated) {
         throw new NotFoundError("Review tidak ditemukan.");
       }
+
+      await this.syncScreeningReviewStatus(existing.screeningId);
       return updated;
     } catch (error) {
       mapDatabaseConflict(error);
@@ -168,10 +176,36 @@ export class ScreeningReviewsService {
       if (!(await this.reviews.delete(id))) {
         throw new NotFoundError("Review tidak ditemukan.");
       }
+
+      await this.syncScreeningReviewStatus(review.screeningId);
     } catch (error) {
       mapDatabaseConflict(error);
     }
   }
+
+  private async syncScreeningReviewStatus(
+    screeningId: DatabaseUuid,
+  ): Promise<void> {
+    const allReviews = await this.reviews.listByScreening(screeningId, {
+      limit: 100,
+      offset: 0,
+    });
+    const statuses = allReviews.items.map((item) => item.status);
+    const nextStatus = computeAggregatedReviewStatus(statuses);
+    await this.screenings.update(screeningId, { reviewStatus: nextStatus });
+  }
+}
+
+export function computeAggregatedReviewStatus(
+  statuses: readonly ReviewStatus[],
+): ReviewStatus {
+  if (statuses.includes("revision_requested")) {
+    return "revision_requested";
+  }
+  if (statuses.includes("reviewed")) {
+    return "reviewed";
+  }
+  return "pending";
 }
 
 function normalizeReviewInput(input: ReviewInput): ReviewInput;
@@ -190,20 +224,26 @@ function normalizeReviewInput(
     followUpQuestions?: string;
     status?: ReviewStatus;
   } = {};
-  const fields = [
-    "feedback",
+
+  if (input.feedback !== undefined) {
+    normalized.feedback = requireText(input.feedback, "feedback", 10000);
+  } else if (!partial) {
+    throw new ValidationError("feedback wajib diisi.");
+  }
+
+  const optionalFields = [
     "riskFactorFeedback",
     "recommendation",
     "followUpQuestions",
   ] as const;
-  for (const field of fields) {
+  for (const field of optionalFields) {
     const value = input[field];
     if (value !== undefined) {
       normalized[field] = requireText(value, field, 10000, {
         allowEmpty: true,
       });
     } else if (!partial) {
-      throw new ValidationError(`${field} wajib diisi.`);
+      normalized[field] = "";
     }
   }
 

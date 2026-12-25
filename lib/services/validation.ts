@@ -53,6 +53,15 @@ export function requireText(
   return normalized;
 }
 
+export function getCurrentDateString(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
 export function requireDate(value: unknown, fieldName: string): string {
   const date = requireText(value, fieldName, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {

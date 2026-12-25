@@ -48,7 +48,8 @@ function getAllowedRolesForPath(pathname: string): readonly UserRole[] | null {
   if (matchesPrefix(pathname, "/stunting-screening")) {
     if (
       pathname === "/stunting-screening" ||
-      matchesPrefix(pathname, "/stunting-screening/new")
+      matchesPrefix(pathname, "/stunting-screening/new") ||
+      /^\/stunting-screening\/[^/]+\/edit(?:\/|$)/.test(pathname)
     ) {
       return ["admin", "mahasiswa"];
     }

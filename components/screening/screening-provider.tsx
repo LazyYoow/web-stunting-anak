@@ -4,137 +4,112 @@ import {
   createContext,
   useContext,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useAuth } from "@/components/auth/auth-provider";
-import { childProfiles as initialChildren } from "@/lib/mock-data/children";
-import { screeningReviews as initialReviews } from "@/lib/mock-data/screening-reviews";
-import { screeningRecords as initialScreenings } from "@/lib/mock-data/screenings";
-import { canViewScreening } from "@/lib/utils/screening";
-import type { DemoUser } from "@/types/user";
+import {
+  createChildProfileAction,
+  createScreeningAction,
+  deleteScreeningAction,
+  saveScreeningReviewAction,
+  updateChildProfileAction,
+  updateScreeningAction,
+  type CreateChildProfileInput,
+  type CreateScreeningInput,
+  type SaveScreeningReviewInput,
+  type UpdateChildProfileInput,
+  type UpdateScreeningInput,
+} from "@/app/(screening)/actions";
 import type {
   ChildProfile,
-  NewScreeningReview,
-  NewChildProfile,
-  NewScreeningRecord,
   ScreeningRecord,
-  ScreeningRecordUpdate,
   ScreeningReview,
+  ScreeningStudentOption,
 } from "@/types/screening";
+import type { AIConversationSession } from "@/types/ai-conversation";
+
+export type ScreeningInitialData = {
+  children: ChildProfile[];
+  screenings: ScreeningRecord[];
+  reviews: ScreeningReview[];
+  students: ScreeningStudentOption[];
+  aiSessions?: AIConversationSession[];
+};
 
 type ScreeningContextValue = {
   getChildren: () => ChildProfile[];
+  getStudents: () => ScreeningStudentOption[];
   getScreenings: () => ScreeningRecord[];
   getScreeningById: (id: string) => ScreeningRecord | undefined;
   getChildById: (id: string) => ChildProfile | undefined;
-  getLastDeletedScreeningId: () => string | null;
-  addChild: (child: NewChildProfile) => ChildProfile;
-  addScreening: (screening: NewScreeningRecord) => ScreeningRecord;
-  updateScreening: (
-    id: string,
-    updates: ScreeningRecordUpdate,
-  ) => ScreeningRecord;
-  deleteScreening: (id: string) => void;
   getScreeningsByStudent: (studentId: string) => ScreeningRecord[];
   getScreeningsByChild: (childId: string) => ScreeningRecord[];
   getReviewsByScreening: (screeningId: string) => ScreeningReview[];
+  createChildProfile: (
+    input: CreateChildProfileInput,
+  ) => Promise<{ child: ChildProfile; message: string }>;
+  updateChildProfile: (
+    input: UpdateChildProfileInput,
+  ) => Promise<{ child: ChildProfile; message: string }>;
+  createScreening: (
+    input: CreateScreeningInput,
+  ) => Promise<{
+    child: ChildProfile;
+    screening: ScreeningRecord;
+    message: string;
+  }>;
+  updateScreening: (
+    input: UpdateScreeningInput,
+  ) => Promise<{
+    child: ChildProfile;
+    screening: ScreeningRecord;
+    message: string;
+  }>;
+  deleteScreening: (id: string) => Promise<{ message: string }>;
   saveReview: (
-    review: NewScreeningReview,
-    reviewer: DemoUser,
-  ) => ScreeningReview;
+    input: SaveScreeningReviewInput,
+  ) => Promise<{ review: ScreeningReview; message: string }>;
 };
 
 const ScreeningContext = createContext<ScreeningContextValue | null>(null);
 
-function getLocalDate(value: Date) {
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function isValidDate(value: string) {
-  const date = new Date(`${value}T00:00:00`);
-  return (
-    !Number.isNaN(date.getTime()) &&
-    getLocalDate(date) === value
+export function ScreeningProvider({
+  children,
+  initialData,
+}: {
+  children: ReactNode;
+  initialData: ScreeningInitialData;
+}) {
+  const [prevInitialData, setPrevInitialData] = useState(initialData);
+  const [childProfiles, setChildProfiles] = useState<ChildProfile[]>(
+    initialData.children,
   );
-}
+  const [screenings, setScreenings] = useState<ScreeningRecord[]>(
+    initialData.screenings,
+  );
+  const [reviews, setReviews] = useState<ScreeningReview[]>(
+    initialData.reviews,
+  );
+  const [students, setStudents] = useState<ScreeningStudentOption[]>(
+    initialData.students,
+  );
 
-function validateChild(child: NewChildProfile, children: ChildProfile[]) {
-  if (!child.name.trim() || !child.code.trim()) {
-    throw new Error("Nama/inisial dan kode anak wajib diisi.");
+  if (prevInitialData !== initialData) {
+    setPrevInitialData(initialData);
+    setChildProfiles(initialData.children);
+    setScreenings(initialData.screenings);
+    setReviews(initialData.reviews);
+    setStudents(initialData.students);
   }
-  if (!isValidDate(child.birthDate) || child.birthDate > getLocalDate(new Date())) {
-    throw new Error("Tanggal lahir anak tidak valid.");
-  }
-  if (children.some(({ code }) => code.toLowerCase() === child.code.toLowerCase())) {
-    throw new Error("Kode anak sudah digunakan. Silakan coba lagi.");
-  }
-}
-
-function validateScreening(
-  screening: NewScreeningRecord,
-  children: ChildProfile[],
-) {
-  const child = children.find(({ id }) => id === screening.childId);
-  if (!child) {
-    throw new Error(`Profil anak "${screening.childId}" tidak ditemukan.`);
-  }
-
-  if (!isValidDate(screening.examinationDate)) {
-    throw new Error("Tanggal pemeriksaan tidak valid.");
-  }
-  if (screening.examinationDate < child.birthDate) {
-    throw new Error("Tanggal pemeriksaan tidak boleh sebelum tanggal lahir.");
-  }
-  if (screening.examinationDate > getLocalDate(new Date())) {
-    throw new Error("Tanggal pemeriksaan tidak boleh melewati hari ini.");
-  }
-
-  if (!Number.isFinite(screening.weight) || screening.weight <= 0) {
-    throw new Error("Berat badan harus berupa angka positif dalam satuan kg.");
-  }
-
-  if (!Number.isFinite(screening.height) || screening.height <= 0) {
-    throw new Error("Tinggi/panjang badan harus berupa angka positif dalam satuan cm.");
-  }
-}
-
-export function ScreeningProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const [childProfiles, setChildProfiles] =
-    useState<ChildProfile[]>(initialChildren);
-  const childProfilesRef = useRef(childProfiles);
-  const [screenings, setScreenings] =
-    useState<ScreeningRecord[]>(initialScreenings);
-  const [reviews, setReviews] = useState<ScreeningReview[]>(initialReviews);
-  const reviewsRef = useRef(reviews);
-  const [lastDeletedScreeningId, setLastDeletedScreeningId] = useState<
-    string | null
-  >(null);
 
   const value = useMemo<ScreeningContextValue>(
     () => ({
       getChildren: () => childProfiles,
+      getStudents: () => students,
       getScreenings: () => screenings,
       getScreeningById: (id) =>
         screenings.find((screening) => screening.id === id),
       getChildById: (id) => childProfiles.find((child) => child.id === id),
-      getLastDeletedScreeningId: () => lastDeletedScreeningId,
-      addChild: (newChild) => {
-        validateChild(newChild, childProfilesRef.current);
-        const child: ChildProfile = {
-          ...newChild,
-          id: `anak-${crypto.randomUUID()}`,
-        };
-        const nextChildren = [child, ...childProfilesRef.current];
-        childProfilesRef.current = nextChildren;
-        setChildProfiles(nextChildren);
-        return child;
-      },
       getScreeningsByStudent: (studentId) =>
         screenings.filter((screening) => screening.studentId === studentId),
       getScreeningsByChild: (childId) =>
@@ -145,119 +120,119 @@ export function ScreeningProvider({ children }: { children: ReactNode }) {
           .sort((first, second) =>
             second.updatedAt.localeCompare(first.updatedAt),
           ),
-      saveReview: (newReview, reviewer) => {
-        if (
-          !user ||
-          user.role !== "dosen" ||
-          reviewer.role !== "dosen" ||
-          user.email !== reviewer.email
-        ) {
-          throw new Error("Hanya dosen yang dapat memberikan review akademik.");
+      createChildProfile: async (input) => {
+        const result = await createChildProfileAction(input);
+        if (!result.ok) {
+          throw new Error(result.message);
         }
-        const screening = screenings.find(
-          ({ id }) => id === newReview.screeningId,
-        );
-        if (!screening) {
-          throw new Error("Pemeriksaan untuk review tidak ditemukan.");
+        setChildProfiles((current) => {
+          const exists = current.some((item) => item.id === result.child.id);
+          return exists
+            ? current.map((item) =>
+                item.id === result.child.id ? result.child : item,
+              )
+            : [...current, result.child].sort((a, b) =>
+                a.code.localeCompare(b.code),
+              );
+        });
+        return { child: result.child, message: result.message };
+      },
+      updateChildProfile: async (input) => {
+        const result = await updateChildProfileAction(input);
+        if (!result.ok) {
+          throw new Error(result.message);
         }
-        if (!canViewScreening(screening, user)) {
-          throw new Error("Pemeriksaan ini berada di luar scope bimbingan Anda.");
-        }
-        if (!newReview.feedback.trim()) {
-          throw new Error("Catatan evaluasi wajib diisi.");
-        }
-
-        const now = new Date().toISOString();
-        const existing = reviewsRef.current.find(
-          (review) =>
-            review.screeningId === newReview.screeningId &&
-            review.lecturerId === reviewer.email,
-        );
-        const review: ScreeningReview = {
-          ...newReview,
-          id: existing?.id ?? `review-${crypto.randomUUID()}`,
-          lecturerId: reviewer.email,
-          lecturerName: reviewer.name,
-          createdAt: existing?.createdAt ?? now,
-          updatedAt: now,
-        };
-        const nextReviews = existing
-          ? reviewsRef.current.map((item) =>
-              item.id === existing.id ? review : item,
-            )
-          : [review, ...reviewsRef.current];
-        reviewsRef.current = nextReviews;
-        setReviews(nextReviews);
-        setScreenings((current) =>
-          current.map((screening) =>
-            screening.id === newReview.screeningId
-              ? { ...screening, reviewStatus: newReview.status, updatedAt: now }
-              : screening,
+        setChildProfiles((current) =>
+          current.map((item) =>
+            item.id === result.child.id ? result.child : item,
           ),
         );
-        return review;
+        return { child: result.child, message: result.message };
       },
-      addScreening: (newScreening) => {
-        validateScreening(newScreening, childProfilesRef.current);
-        const now = new Date().toISOString();
-        const screening: ScreeningRecord = {
-          ...newScreening,
-          id: `skrining-${crypto.randomUUID()}`,
-          createdAt: now,
-          updatedAt: now,
+      createScreening: async (input) => {
+        const result = await createScreeningAction(input);
+        if (!result.ok) {
+          throw new Error(result.message);
+        }
+        setChildProfiles((current) => {
+          const exists = current.some((item) => item.id === result.child.id);
+          return exists
+            ? current.map((item) =>
+                item.id === result.child.id ? result.child : item,
+              )
+            : [...current, result.child].sort((a, b) =>
+                a.code.localeCompare(b.code),
+              );
+        });
+        setScreenings((current) => [result.screening, ...current]);
+        return {
+          child: result.child,
+          screening: result.screening,
+          message: result.message,
         };
-        setScreenings((current) => [screening, ...current]);
-        return screening;
       },
-      updateScreening: (id, updates) => {
-        const existing = screenings.find((screening) => screening.id === id);
-        if (!existing) {
-          throw new Error(`Pemeriksaan "${id}" tidak ditemukan.`);
+      updateScreening: async (input) => {
+        const result = await updateScreeningAction(input);
+        if (!result.ok) {
+          throw new Error(result.message);
         }
-        if (
-          !user ||
-          (user.role !== "admin" && user.role !== "dosen") ||
-          !canViewScreening(existing, user)
-        ) {
-          throw new Error(
-            "Anda tidak memiliki akses untuk mengubah pemeriksaan ini.",
-          );
-        }
-
-        const updatedScreening: ScreeningRecord = {
-          ...existing,
-          ...updates,
-          updatedAt: new Date().toISOString(),
-        };
-        validateScreening(updatedScreening, childProfilesRef.current);
-        setScreenings((current) =>
-          current.map((screening) =>
-            screening.id === id ? updatedScreening : screening,
+        setChildProfiles((current) =>
+          current.map((item) =>
+            item.id === result.child.id ? result.child : item,
           ),
         );
-        return updatedScreening;
+        setScreenings((current) =>
+          current.map((item) =>
+            item.id === result.screening.id ? result.screening : item,
+          ),
+        );
+        return {
+          child: result.child,
+          screening: result.screening,
+          message: result.message,
+        };
       },
-      deleteScreening: (id) => {
-        const screening = screenings.find(({ id: screeningId }) => screeningId === id);
-        if (!screening) {
-          throw new Error(`Pemeriksaan "${id}" tidak ditemukan.`);
-        }
-        if (
-          !user ||
-          (user.role !== "admin" && user.role !== "dosen") ||
-          !canViewScreening(screening, user)
-        ) {
-          throw new Error(
-            "Anda tidak memiliki akses untuk menghapus pemeriksaan ini.",
-          );
+      deleteScreening: async (id) => {
+        const result = await deleteScreeningAction({ screeningId: id });
+        if (!result.ok) {
+          throw new Error(result.message);
         }
         setScreenings((current) =>
           current.filter((screening) => screening.id !== id),
         );
-        setLastDeletedScreeningId(id);
+        setReviews((current) =>
+          current.filter((review) => review.screeningId !== id),
+        );
+        return { message: result.message };
+      },
+      saveReview: async (input) => {
+        const result = await saveScreeningReviewAction(input);
+        if (!result.ok) {
+          throw new Error(result.message);
+        }
+        setReviews((current) => {
+          const exists = current.some((item) => item.id === result.review.id);
+          return exists
+            ? current.map((item) =>
+                item.id === result.review.id ? result.review : item,
+              )
+            : [result.review, ...current];
+        });
+        setScreenings((current) =>
+          current.map((screening) =>
+            screening.id === input.screeningId
+              ? {
+                  ...screening,
+                  reviewStatus: result.screeningReviewStatus,
+                  updatedAt: result.review.updatedAt,
+                }
+              : screening,
+          ),
+        );
+        return { review: result.review, message: result.message };
       },
     }),
-    [childProfiles, lastDeletedScreeningId, reviews, screenings, user],
+    [childProfiles, reviews, screenings, students],
   );
 
   return (

@@ -5,8 +5,11 @@ import mysql from "mysql2/promise";
 import * as schema from "@/lib/db/schema";
 import {
   caseStudies,
+  children,
   learningMaterials,
   lecturerStudentAssignments,
+  screeningRecords,
+  screeningReviews,
   users,
 } from "@/lib/db/schema";
 import {
@@ -54,6 +57,61 @@ async function runSeed() {
           set: {
             lecturerId: assignment.lecturerId,
             studentId: assignment.studentId,
+          },
+        });
+    }
+
+    for (const child of seedData.children) {
+      await database
+        .insert(children)
+        .values(child)
+        .onDuplicateKeyUpdate({
+          set: {
+            childCode: child.childCode,
+            name: child.name,
+            birthDate: child.birthDate,
+            gender: child.gender,
+            ownerStudentId: child.ownerStudentId,
+          },
+        });
+    }
+
+    for (const record of seedData.screeningRecords) {
+      await database
+        .insert(screeningRecords)
+        .values(record)
+        .onDuplicateKeyUpdate({
+          set: {
+            childId: record.childId,
+            studentId: record.studentId,
+            examinationDate: record.examinationDate,
+            weight: record.weight,
+            height: record.height,
+            measurementMethod: record.measurementMethod,
+            breastfeedingHistory: record.breastfeedingHistory,
+            dietaryPattern: record.dietaryPattern,
+            diseaseHistory: record.diseaseHistory,
+            sanitationCondition: record.sanitationCondition,
+            socioeconomicCondition: record.socioeconomicCondition,
+            observationNotes: record.observationNotes,
+            reviewStatus: record.reviewStatus,
+          },
+        });
+    }
+
+    for (const review of seedData.screeningReviews) {
+      await database
+        .insert(screeningReviews)
+        .values(review)
+        .onDuplicateKeyUpdate({
+          set: {
+            screeningId: review.screeningId,
+            lecturerId: review.lecturerId,
+            feedback: review.feedback,
+            riskFactorFeedback: review.riskFactorFeedback,
+            recommendation: review.recommendation,
+            followUpQuestions: review.followUpQuestions,
+            status: review.status,
           },
         });
     }
@@ -133,6 +191,15 @@ async function runSeed() {
     }
     console.log(
       `- Relasi dosen-mahasiswa tersinkronisasi: ${seedData.assignments.length} data`,
+    );
+    console.log(
+      `- Profil anak awal tersinkronisasi: ${seedData.children.length} profil`,
+    );
+    console.log(
+      `- Catatan skrining awal tersinkronisasi: ${seedData.screeningRecords.length} pemeriksaan`,
+    );
+    console.log(
+      `- Review akademik awal tersinkronisasi: ${seedData.screeningReviews.length} review`,
     );
     console.log(
       `- Materi pembelajaran awal tersinkronisasi: ${seedData.learningMaterials.length} materi`,

@@ -51,7 +51,7 @@ export function AIAnalysisSummary({
             </p>
           </div>
         </div>
-        <Badge tone="primary">Mock analysis</Badge>
+        <Badge tone="primary">Simulasi AI</Badge>
       </div>
 
       <SummarySection title="Ringkasan kondisi berdasarkan catatan">

@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, ClipboardCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, ClipboardCheck, LoaderCircle } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useScreening } from "@/components/screening/screening-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
+  canReviewScreening,
   getScreeningStatusTone,
   isScreeningReviewStatus,
   screeningReviewStatusLabels,
@@ -25,11 +27,13 @@ function formatDateTime(value: string) {
 }
 
 function ReviewTextarea({
+  disabled = false,
   label,
   onChange,
   required = false,
   value,
 }: {
+  disabled?: boolean;
   label: string;
   onChange: (value: string) => void;
   required?: boolean;
@@ -39,7 +43,8 @@ function ReviewTextarea({
     <label className="block space-y-1.5">
       <span className="text-sm font-medium text-foreground">{label}</span>
       <textarea
-        className="min-h-24 w-full rounded-xl border border-border bg-card px-3.5 py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
+        className="min-h-24 w-full rounded-xl border border-border bg-card px-3.5 py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:bg-muted-background"
+        disabled={disabled}
         onChange={(event) => onChange(event.currentTarget.value)}
         placeholder="Tuliskan catatan secara spesifik dan edukatif..."
         required={required}
@@ -54,12 +59,14 @@ export function ScreeningReviewPanel({
 }: {
   screeningId: string;
 }) {
+  const router = useRouter();
   const { user } = useAuth();
   const { getReviewsByScreening, saveReview } = useScreening();
   const reviews = getReviewsByScreening(screeningId);
-  const ownReview = reviews.find(
-    (review) => review.lecturerId === user?.email,
-  );
+  const ownReview = reviews.find((review) => review.lecturerId === user?.id);
+  const ownReviewKey = `${ownReview?.id ?? "none"}:${ownReview?.updatedAt ?? ""}`;
+
+  const [prevOwnReviewKey, setPrevOwnReviewKey] = useState(ownReviewKey);
   const [feedback, setFeedback] = useState(ownReview?.feedback ?? "");
   const [riskFactorFeedback, setRiskFactorFeedback] = useState(
     ownReview?.riskFactorFeedback ?? "",
@@ -73,38 +80,58 @@ export function ScreeningReviewPanel({
   const [status, setStatus] = useState<ScreeningReviewStatus>(
     ownReview?.status ?? "reviewed",
   );
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  if (prevOwnReviewKey !== ownReviewKey) {
+    setPrevOwnReviewKey(ownReviewKey);
+    setFeedback(ownReview?.feedback ?? "");
+    setRiskFactorFeedback(ownReview?.riskFactorFeedback ?? "");
+    setRecommendation(ownReview?.recommendation ?? "");
+    setFollowUpQuestions(ownReview?.followUpQuestions ?? "");
+    setStatus(ownReview?.status ?? "reviewed");
+  }
+
+  const canReview = canReviewScreening(user);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) return;
+
     setError("");
     setSuccess("");
 
-    if (user?.role !== "dosen") {
-      setError("Hanya dosen yang dapat memberikan review akademik.");
+    if (!canReview) {
+      setError("Hanya dosen pembimbing atau admin yang dapat menyimpan review akademik.");
       return;
     }
 
+    if (!feedback.trim()) {
+      setError("Catatan evaluasi analisis mahasiswa wajib diisi.");
+      return;
+    }
+
+    setIsSaving(true);
     try {
-      saveReview(
-        {
-          screeningId,
-          feedback,
-          riskFactorFeedback,
-          recommendation,
-          followUpQuestions,
-          status,
-        },
-        user,
-      );
-      setSuccess("Review akademik berhasil disimpan.");
+      const result = await saveReview({
+        screeningId,
+        feedback,
+        riskFactorFeedback,
+        recommendation,
+        followUpQuestions,
+        status,
+      });
+      setSuccess(result.message);
+      router.refresh();
     } catch (caughtError) {
       setError(
         caughtError instanceof Error
           ? caughtError.message
           : "Review tidak dapat disimpan. Silakan coba kembali.",
       );
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -119,32 +146,54 @@ export function ScreeningReviewPanel({
             Review Akademik Dosen
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            Feedback ini tersimpan terpisah dari pesan mahasiswa dan AI.
+            Feedback ini tersimpan di MySQL secara terpisah dari pesan mahasiswa
+            dan AI, serta menyinkronkan status tinjauan pemeriksaan.
           </p>
         </div>
       </div>
 
-      {user?.role === "dosen" ? (
-        <form className="space-y-4 border-t border-border pt-4" onSubmit={handleSubmit}>
+      {canReview ? (
+        <form
+          className="space-y-4 border-t border-border pt-4"
+          noValidate
+          onSubmit={handleSubmit}
+        >
           <ReviewTextarea
+            disabled={isSaving}
             label="Catatan evaluasi analisis mahasiswa (wajib)"
-            onChange={setFeedback}
+            onChange={(value) => {
+              setFeedback(value);
+              setError("");
+              setSuccess("");
+            }}
             required
             value={feedback}
           />
           <ReviewTextarea
+            disabled={isSaving}
             label="Feedback interpretasi faktor"
-            onChange={setRiskFactorFeedback}
+            onChange={(value) => {
+              setRiskFactorFeedback(value);
+              setSuccess("");
+            }}
             value={riskFactorFeedback}
           />
           <ReviewTextarea
+            disabled={isSaving}
             label="Feedback rekomendasi"
-            onChange={setRecommendation}
+            onChange={(value) => {
+              setRecommendation(value);
+              setSuccess("");
+            }}
             value={recommendation}
           />
           <ReviewTextarea
+            disabled={isSaving}
             label="Saran pertanyaan lanjutan"
-            onChange={setFollowUpQuestions}
+            onChange={(value) => {
+              setFollowUpQuestions(value);
+              setSuccess("");
+            }}
             value={followUpQuestions}
           />
           <label className="block space-y-1.5">
@@ -152,30 +201,50 @@ export function ScreeningReviewPanel({
               Status review
             </span>
             <select
-              className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 sm:max-w-sm"
+              className="min-h-11 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:bg-muted-background sm:max-w-sm"
+              disabled={isSaving}
               onChange={(event) => {
                 const nextStatus = event.currentTarget.value;
-                if (isScreeningReviewStatus(nextStatus)) setStatus(nextStatus);
+                if (isScreeningReviewStatus(nextStatus)) {
+                  setStatus(nextStatus);
+                  setSuccess("");
+                }
               }}
               value={status}
             >
-              <option value="pending">Pending Review</option>
-              <option value="reviewed">Reviewed</option>
-              <option value="revision_requested">Revision Requested</option>
+              <option value="pending">Menunggu Tinjauan (Pending)</option>
+              <option value="reviewed">Ditinjau (Reviewed)</option>
+              <option value="revision_requested">
+                Perlu Revisi (Revision Requested)
+              </option>
             </select>
           </label>
           {error ? (
-            <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">
+            <p
+              aria-live="assertive"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
+              role="alert"
+            >
               {error}
             </p>
           ) : null}
           {success ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-teal-800" role="status">
+            <p
+              aria-live="polite"
+              className="flex items-center gap-2 text-sm font-medium text-teal-800"
+              role="status"
+            >
               <CheckCircle2 aria-hidden="true" className="size-4" />
               {success}
             </p>
           ) : null}
-          <Button type="submit">
+          <Button disabled={isSaving} type="submit">
+            {isSaving ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin"
+              />
+            ) : null}
             {ownReview ? "Perbarui Review" : "Simpan Review"}
           </Button>
         </form>
@@ -212,10 +281,7 @@ export function ScreeningReviewPanel({
                 label="Interpretasi faktor"
                 value={review.riskFactorFeedback}
               />
-              <ReviewValue
-                label="Rekomendasi"
-                value={review.recommendation}
-              />
+              <ReviewValue label="Rekomendasi" value={review.recommendation} />
               <ReviewValue
                 label="Pertanyaan lanjutan"
                 value={review.followUpQuestions}

@@ -181,12 +181,19 @@ export interface LecturerStudentAssignmentRepository {
   deleteByUserId(userId: DatabaseUuid): Promise<void>;
 }
 
+export type ChildListScope = {
+  ownerStudentId?: DatabaseUuid;
+  accessibleByStudentIds?: readonly DatabaseUuid[];
+};
+
 export interface ChildRepository {
   findById(id: DatabaseUuid): Promise<DatabaseChild | undefined>;
   findByChildCode(childCode: string): Promise<DatabaseChild | undefined>;
+  listCodesByPrefix(prefix: string): Promise<string[]>;
   list(
     page: PageRequest,
     search?: string,
+    scope?: ChildListScope,
   ): Promise<PageResult<DatabaseChild>>;
   create(input: NewChildRecord): Promise<DatabaseChild>;
   update(

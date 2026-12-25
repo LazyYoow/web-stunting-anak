@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  buildAIContextSummary,
+  generateMockAIResponse,
+} from "@/lib/mock-data/ai-responses";
 import type {
   AIRepository,
   ChildRepository,
@@ -8,8 +12,16 @@ import type {
   ScreeningRepository,
   UserRepository,
 } from "@/lib/repositories/contracts";
-import type { DatabaseAIConversation, DatabaseChild } from "@/types/database";
+import { formatAgeAtExamination } from "@/lib/utils/screening";
 import type { AIConversationOwnerRole } from "@/types/ai-conversation";
+import type { AIMessage } from "@/types/ai-message";
+import type {
+  DatabaseAIConversation,
+  DatabaseAIMessage,
+  DatabaseChild,
+  DatabaseScreeningRecord,
+} from "@/types/database";
+import type { ChildProfile, ScreeningRecord } from "@/types/screening";
 import { AccessControl } from "./access-control";
 import {
   ConflictError,
@@ -44,10 +56,23 @@ export class AIService {
   ) {
     const actor = await this.access.requireActor(actorId);
     await this.access.requireScreeningAccess(actor, screeningId);
-    return this.ai.listConversationsByScreening(
+    const normalizedPage = normalizePage(page);
+    const result = await this.ai.listConversationsByScreening(
       requireUuid(screeningId, "screeningId"),
-      normalizePage(page),
+      normalizedPage,
     );
+    if (actor.role === "mahasiswa") {
+      const items = result.items.filter(
+        (conversation) => conversation.ownerId === actor.id,
+      );
+      return {
+        ...result,
+        items,
+        total: items.length,
+      };
+    }
+
+    return result;
   }
 
   async getConversation(actorId: string, conversationId: string) {
@@ -91,10 +116,20 @@ export class AIService {
 
     const title =
       input.title === undefined
-        ? "Percakapan skrining"
+        ? "Percakapan baru"
         : requireText(input.title, "title", 191);
     const ownerRole: AIConversationOwnerRole = actor.role;
-    const contextSummary = buildContextSummary(screening, child);
+    const uiScreening = toSimulationScreening(screening, actor.name);
+    const uiChild = toSimulationChild(child);
+    const ageAtExamination = formatAgeAtExamination(
+      uiChild.birthDate,
+      uiScreening.examinationDate,
+    );
+    const contextSummary = buildAIContextSummary(
+      uiScreening,
+      uiChild,
+      ageAtExamination,
+    );
 
     try {
       return await this.ai.createConversation({
@@ -131,6 +166,110 @@ export class AIService {
         role: "user",
         content: normalizedContent,
       });
+    } catch (error) {
+      mapDatabaseConflict(error);
+    }
+  }
+
+  async sendSimulatedMessage(
+    actorId: string,
+    conversationId: string,
+    content: string,
+  ) {
+    const actor = await this.access.requireActor(actorId);
+    const conversation = await this.findConversation(conversationId);
+    const { screening } = await this.access.requireScreeningAccess(
+      actor,
+      conversation.screeningId,
+    );
+    if (
+      actor.id !== conversation.ownerId ||
+      actor.role !== conversation.ownerRole
+    ) {
+      throw new ForbiddenError(
+        "Hanya pemilik percakapan yang dapat mengirim pesan.",
+      );
+    }
+
+    const child = await this.children.findById(screening.childId);
+    if (!child) {
+      throw new NotFoundError("Anak pada skrining tidak ditemukan.");
+    }
+
+    const normalizedContent = requireText(content, "content", 20000);
+    const existingMessages = await this.ai.listMessages(conversation.id, {
+      limit: 100,
+      offset: 0,
+    });
+    const hasPriorUserMessage = existingMessages.items.some(
+      (message) => message.role === "user",
+    );
+    const historyPage = await this.screenings.list(
+      actor.role === "mahasiswa"
+        ? { childId: child.id, studentId: actor.id }
+        : { childId: child.id },
+      { limit: 100, offset: 0 },
+    );
+
+    try {
+      const userMessage = await this.ai.createMessage({
+        conversationId: conversation.id,
+        role: "user",
+        content: normalizedContent,
+      });
+
+      const uiScreening = toSimulationScreening(screening, actor.name);
+      const uiChild = toSimulationChild(child);
+      const ageAtExamination = formatAgeAtExamination(
+        uiChild.birthDate,
+        uiScreening.examinationDate,
+      );
+      const contextSummary = buildAIContextSummary(
+        uiScreening,
+        uiChild,
+        ageAtExamination,
+      );
+
+      const replyContent = generateMockAIResponse({
+        message: normalizedContent,
+        screening: uiScreening,
+        child: uiChild,
+        ageAtExamination,
+        history: historyPage.items.map((item) =>
+          toSimulationScreening(item, actor.name),
+        ),
+        conversationContext: {
+          conversationId: conversation.id,
+          screeningId: screening.id,
+          childId: child.id,
+          summary: contextSummary,
+          lastUpdatedAt: new Date().toISOString(),
+        },
+        messages: [...existingMessages.items, userMessage].map(
+          toSimulationMessage,
+        ),
+      });
+
+      const assistantMessage = await this.ai.createMessage({
+        conversationId: conversation.id,
+        role: "assistant",
+        content: replyContent,
+      });
+
+      const nextTitle = hasPriorUserMessage
+        ? conversation.title
+        : createConversationTitle(normalizedContent);
+      const updatedConversation =
+        (await this.ai.updateConversation(conversation.id, {
+          title: nextTitle,
+          contextSummary,
+        })) ?? conversation;
+
+      return {
+        conversation: updatedConversation,
+        userMessage,
+        assistantMessage,
+      };
     } catch (error) {
       mapDatabaseConflict(error);
     }
@@ -184,20 +323,52 @@ export class AIService {
   }
 }
 
-function buildContextSummary(
-  screening: {
-    examinationDate: string;
-    weight: number;
-    height: number;
-    measurementMethod: string;
-  },
-  child: Pick<DatabaseChild, "childCode">,
-): string {
-  return [
-    `Kode anak: ${child.childCode}`,
-    `Tanggal pemeriksaan: ${screening.examinationDate}`,
-    `Berat: ${screening.weight} kg`,
-    `Tinggi: ${screening.height} cm`,
-    `Metode pengukuran: ${screening.measurementMethod}`,
-  ].join("; ");
+function createConversationTitle(content: string): string {
+  const title = content.trim().replace(/\s+/g, " ");
+  return title.length > 52 ? `${title.slice(0, 49).trimEnd()}...` : title;
+}
+
+function toSimulationChild(child: DatabaseChild): ChildProfile {
+  return {
+    id: child.id,
+    code: child.childCode,
+    name: child.name ?? child.childCode,
+    birthDate: child.birthDate,
+    gender: child.gender,
+  };
+}
+
+function toSimulationScreening(
+  screening: DatabaseScreeningRecord,
+  studentName: string,
+): ScreeningRecord {
+  return {
+    id: screening.id,
+    childId: screening.childId,
+    studentId: screening.studentId,
+    studentName,
+    examinationDate: screening.examinationDate,
+    weight: screening.weight,
+    height: screening.height,
+    measurementMethod: screening.measurementMethod,
+    breastfeedingHistory: screening.breastfeedingHistory,
+    dietaryPattern: screening.dietaryPattern,
+    diseaseHistory: screening.diseaseHistory,
+    sanitationCondition: screening.sanitationCondition,
+    socioeconomicCondition: screening.socioeconomicCondition,
+    observationNotes: screening.observationNotes,
+    reviewStatus: screening.reviewStatus,
+    createdAt: screening.createdAt.toISOString(),
+    updatedAt: screening.updatedAt.toISOString(),
+  };
+}
+
+function toSimulationMessage(message: DatabaseAIMessage): AIMessage {
+  return {
+    id: message.id,
+    conversationId: message.conversationId,
+    role: message.role,
+    content: message.content,
+    createdAt: message.createdAt.toISOString(),
+  };
 }

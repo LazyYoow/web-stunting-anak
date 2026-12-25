@@ -5,22 +5,26 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
   FileText,
+  LoaderCircle,
   Pencil,
   Ruler,
   Scale,
   Sparkles,
   Trash2,
   UserRound,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { useScreening } from "@/components/screening/screening-provider";
-import { useAIConversations } from "@/components/screening/ai-conversation-provider";
 import { AIAnalysisSummary } from "@/components/screening/ai-analysis-summary";
+import { useAIConversations } from "@/components/screening/ai-conversation-provider";
+import { ChildProfileModal } from "@/components/screening/child-profile-modal";
 import { ScreeningGrowthChart } from "@/components/screening/screening-growth-chart";
 import { ScreeningNotFound } from "@/components/screening/screening-not-found";
+import { useScreening } from "@/components/screening/screening-provider";
 import { ScreeningReviewPanel } from "@/components/screening/screening-review";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,13 +32,16 @@ import { Card } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
+import { buildAIAnalysisSummary } from "@/lib/mock-data/ai-analysis";
 import {
+  canManageChildProfile,
+  canManageScreeningRecord,
   canViewScreening,
   formatAgeAtExamination,
+  getScreeningOverviewPath,
   getScreeningStatusTone,
   screeningReviewStatusLabels,
 } from "@/lib/utils/screening";
-import { buildAIAnalysisSummary } from "@/lib/mock-data/ai-analysis";
 import type {
   ScreeningRecord,
   ScreeningReviewStatus,
@@ -73,13 +80,7 @@ function StatusBadge({ status }: { status: ScreeningReviewStatus }) {
   );
 }
 
-function DetailValue({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function DetailValue({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -90,13 +91,7 @@ function DetailValue({
   );
 }
 
-function ConditionValue({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function ConditionValue({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-border p-4">
       <h3 className="text-sm font-semibold text-foreground">{label}</h3>
@@ -107,7 +102,13 @@ function ConditionValue({
   );
 }
 
-export function ScreeningDetail({ screeningId }: { screeningId: string }) {
+export function ScreeningDetail({
+  screeningId,
+  showUpdatedNotice = false,
+}: {
+  screeningId: string;
+  showUpdatedNotice?: boolean;
+}) {
   const router = useRouter();
   const { user, isLoading } = useAuth();
   const {
@@ -115,18 +116,29 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
     getChildById,
     getScreeningById,
     getScreeningsByChild,
+    updateChildProfile,
   } = useScreening();
-  const {
-    getConversationSession,
-    getConversationsForScreening,
-  } = useAIConversations();
+  const { getConversationSession, getConversationsForScreening } =
+    useAIConversations();
+
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [isEditChildOpen, setIsEditChildOpen] = useState(false);
+  const [editChildNonce, setEditChildNonce] = useState(0);
+  const [feedbackMessage, setFeedbackMessage] = useState(
+    showUpdatedNotice ? "Perubahan pemeriksaan berhasil disimpan." : "",
+  );
 
   const screening = getScreeningById(screeningId);
   const child = screening ? getChildById(screening.childId) : undefined;
-  const isManager = user?.role === "admin" || user?.role === "dosen";
   const canView = Boolean(screening && canViewScreening(screening, user));
+  const canManageRecord = Boolean(
+    screening && canManageScreeningRecord(screening, user),
+  );
+  const canManageChild = Boolean(
+    child && canManageChildProfile(child, user),
+  );
 
   if (isLoading) {
     return (
@@ -140,50 +152,56 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
     return <ScreeningNotFound />;
   }
 
-  const availableHistory = getScreeningsByChild(screening.childId).filter(
+  const currentScreening = screening;
+  const currentChild = child;
+  const overviewPath = getScreeningOverviewPath(user);
+  const availableHistory = getScreeningsByChild(currentScreening.childId).filter(
     (record) => canViewScreening(record, user),
   );
   const history = [...availableHistory].sort((first, second) =>
     second.examinationDate.localeCompare(first.examinationDate),
   );
-  const canUseAI = canView;
   const conversationViewer = user
-    ? { id: user.email, role: user.role }
+    ? { id: user.id, role: user.role }
     : null;
   const conversations =
-    conversationViewer && screening
-      ? getConversationsForScreening(screening.id, conversationViewer)
+    conversationViewer
+      ? getConversationsForScreening(currentScreening.id, conversationViewer)
           .map((conversation) =>
             getConversationSession(
               conversation.id,
-              screening.id,
+              currentScreening.id,
               conversationViewer,
             ),
           )
           .filter((session) => session !== undefined)
       : [];
   const analysisSummary = buildAIAnalysisSummary({
-    screening,
-    child,
+    screening: currentScreening,
+    child: currentChild,
     ageAtExamination: formatAgeAtExamination(
-      child.birthDate,
-      screening.examinationDate,
+      currentChild.birthDate,
+      currentScreening.examinationDate,
     ),
     history,
     conversations,
   });
   const methodLabel =
-    screening.measurementMethod === "lying" ? "Terlentang" : "Berdiri";
+    currentScreening.measurementMethod === "lying" ? "Terlentang" : "Berdiri";
 
-  function handleDelete() {
-    if (!screening) return;
+  async function handleDelete() {
+    if (isDeleting) return;
     setDeleteError("");
+    setIsDeleting(true);
+
     try {
-      deleteScreening(screening.id);
+      await deleteScreening(currentScreening.id);
       router.push(
-        `/stunting-screening?deleted=${encodeURIComponent(screening.id)}`,
+        `${overviewPath}?deleted=${encodeURIComponent(currentScreening.id)}`,
       );
+      router.refresh();
     } catch (error) {
+      setIsDeleting(false);
       setDeleteError(
         error instanceof Error
           ? error.message
@@ -196,29 +214,47 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         action={
-          <Button
-            onClick={() => router.push("/stunting-screening")}
-            variant="outline"
-          >
+          <Button onClick={() => router.push(overviewPath)} variant="outline">
             <ArrowLeft aria-hidden="true" className="size-4" />
             Kembali ke overview
           </Button>
         }
-        description={`${child.code} · ${child.name} · diperiksa ${formatDate(screening.examinationDate)}`}
+        description={`${currentChild.code} · ${currentChild.name} · diperiksa ${formatDate(currentScreening.examinationDate)}`}
         eyebrow="Stunting Screening"
         title="Detail Pemeriksaan"
       />
 
+      {feedbackMessage ? (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-xl border border-tertiary/30 bg-tertiary/10 px-4 py-3 text-sm font-medium text-teal-900"
+          role="status"
+        >
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+            {feedbackMessage}
+          </span>
+          <button
+            aria-label="Tutup pemberitahuan"
+            className="inline-flex size-7 items-center justify-center rounded-lg text-teal-900 hover:bg-tertiary/20 focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => setFeedbackMessage("")}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="primary">{child.code}</Badge>
-          <StatusBadge status={screening.reviewStatus} />
+          <Badge tone="primary">{currentChild.code}</Badge>
+          <StatusBadge status={currentScreening.reviewStatus} />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={() =>
               router.push(
-                `/stunting-screening/${encodeURIComponent(screening.id)}/report`,
+                `/stunting-screening/${encodeURIComponent(currentScreening.id)}/report`,
               )
             }
             variant="outline"
@@ -226,24 +262,22 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
             <FileText aria-hidden="true" className="size-4" />
             Lihat Laporan
           </Button>
-          {canUseAI ? (
-            <Button
-              onClick={() =>
-                router.push(
-                  `/stunting-screening/${encodeURIComponent(screening.id)}/ai`,
-                )
-              }
-            >
-              <Sparkles aria-hidden="true" className="size-4" />
-              Analisis dengan AI
-            </Button>
-          ) : null}
-          {isManager ? (
+          <Button
+            onClick={() =>
+              router.push(
+                `/stunting-screening/${encodeURIComponent(currentScreening.id)}/ai`,
+              )
+            }
+          >
+            <Sparkles aria-hidden="true" className="size-4" />
+            Analisis dengan AI
+          </Button>
+          {canManageRecord ? (
             <>
               <Button
                 onClick={() =>
                   router.push(
-                    `/stunting-screening/${encodeURIComponent(screening.id)}/edit`,
+                    `/stunting-screening/${encodeURIComponent(currentScreening.id)}/edit`,
                   )
                 }
                 variant="outline"
@@ -278,23 +312,40 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
         className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]"
       >
         <Card className="space-y-5">
-          <SectionTitle icon={UserRound} title="Identitas Anak" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SectionTitle icon={UserRound} title="Identitas Anak" />
+            {canManageChild ? (
+              <Button
+                onClick={() => {
+                  setEditChildNonce((current) => current + 1);
+                  setIsEditChildOpen(true);
+                }}
+                size="sm"
+                variant="outline"
+              >
+                <Pencil aria-hidden="true" className="size-3.5" />
+                Edit Profil Anak
+              </Button>
+            ) : null}
+          </div>
           <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-            <DetailValue label="Nama/inisial" value={child.name} />
-            <DetailValue label="Kode anonim" value={child.code} />
+            <DetailValue label="Nama/inisial" value={currentChild.name} />
+            <DetailValue label="Kode anonim" value={currentChild.code} />
             <DetailValue
               label="Tanggal lahir"
-              value={formatDate(child.birthDate)}
+              value={formatDate(currentChild.birthDate)}
             />
             <DetailValue
               label="Jenis kelamin"
-              value={child.gender === "male" ? "Laki-laki" : "Perempuan"}
+              value={
+                currentChild.gender === "male" ? "Laki-laki" : "Perempuan"
+              }
             />
             <DetailValue
               label="Usia saat pemeriksaan"
               value={formatAgeAtExamination(
-                child.birthDate,
-                screening.examinationDate,
+                currentChild.birthDate,
+                currentScreening.examinationDate,
               )}
             />
           </dl>
@@ -305,23 +356,23 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
           <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             <DetailValue
               label="Mahasiswa pemeriksa"
-              value={screening.studentName}
+              value={currentScreening.studentName}
             />
             <div>
               <dt className="text-xs font-medium text-muted-foreground">
                 Status review dosen
               </dt>
               <dd className="mt-2">
-                <StatusBadge status={screening.reviewStatus} />
+                <StatusBadge status={currentScreening.reviewStatus} />
               </dd>
             </div>
             <DetailValue
               label="Tanggal dibuat"
-              value={formatDateTime(screening.createdAt)}
+              value={formatDateTime(currentScreening.createdAt)}
             />
             <DetailValue
               label="Terakhir diperbarui"
-              value={formatDateTime(screening.updatedAt)}
+              value={formatDateTime(currentScreening.updatedAt)}
             />
           </dl>
         </Card>
@@ -343,20 +394,20 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
             icon={Scale}
             label="Berat badan"
             tone="primary"
-            value={`${formatMeasurement(screening.weight)} kg`}
+            value={`${formatMeasurement(currentScreening.weight)} kg`}
           />
           <StatCard
             description={`Metode: ${methodLabel.toLocaleLowerCase("id-ID")}`}
             icon={Ruler}
             label="Tinggi/panjang badan"
             tone="secondary"
-            value={`${formatMeasurement(screening.height)} cm`}
+            value={`${formatMeasurement(currentScreening.height)} cm`}
           />
         </div>
         <Card className="grid gap-4 sm:grid-cols-2">
           <DetailValue
             label="Tanggal pemeriksaan"
-            value={formatDate(screening.examinationDate)}
+            value={formatDate(currentScreening.examinationDate)}
           />
           <DetailValue label="Metode pengukuran" value={methodLabel} />
         </Card>
@@ -374,31 +425,37 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <ConditionValue
             label="Riwayat ASI"
-            value={screening.breastfeedingHistory}
+            value={currentScreening.breastfeedingHistory}
           />
-          <ConditionValue label="Pola makan" value={screening.dietaryPattern} />
+          <ConditionValue
+            label="Pola makan"
+            value={currentScreening.dietaryPattern}
+          />
           <ConditionValue
             label="Riwayat penyakit"
-            value={screening.diseaseHistory}
+            value={currentScreening.diseaseHistory}
           />
           <ConditionValue
             label="Kondisi sanitasi"
-            value={screening.sanitationCondition}
+            value={currentScreening.sanitationCondition}
           />
           <ConditionValue
             label="Kondisi sosial ekonomi"
-            value={screening.socioeconomicCondition}
+            value={currentScreening.socioeconomicCondition}
           />
           <ConditionValue
             label="Catatan kondisi anak"
-            value={screening.observationNotes}
+            value={currentScreening.observationNotes}
           />
         </div>
       </section>
 
       <AIAnalysisSummary summary={analysisSummary} />
 
-      <ScreeningReviewPanel key={screening.id} screeningId={screening.id} />
+      <ScreeningReviewPanel
+        key={currentScreening.id}
+        screeningId={currentScreening.id}
+      />
 
       <section aria-label="Grafik perkembangan" className="space-y-4">
         <div>
@@ -406,7 +463,7 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
             Riwayat Pengukuran
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Grafik menggunakan catatan aktual yang dapat diakses untuk anak ini.
+            Grafik menggunakan catatan aktual dari MySQL untuk anak ini.
           </p>
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
@@ -421,8 +478,8 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
             Riwayat Pemeriksaan Anak
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Menampilkan {history.length} pemeriksaan untuk kode anak {child.code}
-            , dari yang terbaru.
+            Menampilkan {history.length} pemeriksaan untuk kode anak{" "}
+            {currentChild.code}, dari yang terbaru.
           </p>
         </div>
         <Card className="space-y-4">
@@ -442,8 +499,8 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
               <tbody className="divide-y divide-border">
                 {history.map((record) => (
                   <HistoryRow
+                    childBirthDate={currentChild.birthDate}
                     key={record.id}
-                    childBirthDate={child.birthDate}
                     onOpen={() => openScreening(router, record)}
                     record={record}
                   />
@@ -467,7 +524,7 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
                   <DetailValue
                     label="Usia"
                     value={formatAgeAtExamination(
-                      child.birthDate,
+                      currentChild.birthDate,
                       record.examinationDate,
                     )}
                   />
@@ -479,10 +536,7 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
                     label="Tinggi/panjang"
                     value={`${formatMeasurement(record.height)} cm`}
                   />
-                  <DetailValue
-                    label="Mahasiswa"
-                    value={record.studentName}
-                  />
+                  <DetailValue label="Mahasiswa" value={record.studentName} />
                 </dl>
                 <Button
                   className="mt-4 w-full"
@@ -508,34 +562,82 @@ export function ScreeningDetail({ screeningId }: { screeningId: string }) {
         </p>
       </Card>
 
+      {isEditChildOpen ? (
+        <ChildProfileModal
+          child={currentChild}
+          isAdmin={user?.role === "admin"}
+          key={`edit-child-${editChildNonce}`}
+          mode="edit"
+          onClose={() => setIsEditChildOpen(false)}
+          onSubmit={async (values) => {
+            const result = await updateChildProfile({
+              childId: currentChild.id,
+              name: values.name,
+              birthDate: values.birthDate,
+              gender: values.gender,
+              screeningId: currentScreening.id,
+            });
+            setFeedbackMessage(result.message);
+            setIsEditChildOpen(false);
+            router.refresh();
+          }}
+          open={isEditChildOpen}
+        />
+      ) : null}
+
       <Modal
-        description={`Pemeriksaan ${child.code} pada ${formatDate(screening.examinationDate)} akan dihapus dari data sementara.`}
-        onClose={() => setIsDeleteOpen(false)}
+        description={`Pemeriksaan ${currentChild.code} pada ${formatDate(currentScreening.examinationDate)} akan dihapus dari basis data MySQL.`}
+        onClose={() => {
+          if (!isDeleting) {
+            setIsDeleteOpen(false);
+            setDeleteError("");
+          }
+        }}
         open={isDeleteOpen}
         title="Hapus pemeriksaan?"
       >
         <div className="space-y-4">
           <p className="text-sm leading-6 text-muted-foreground">
-            Tindakan ini tidak dapat dibatalkan selama sesi ini. Profil anak
-            tidak dihapus.
+            Tindakan ini akan menghapus catatan pemeriksaan beserta review
+            akademik dan riwayat percakapan AI terkait secara permanen. Profil
+            anak tetap tersimpan.
           </p>
           {deleteError ? (
-            <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <p
+              aria-live="assertive"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+              role="alert"
+            >
               {deleteError}
             </p>
           ) : null}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button
-              onClick={() => setIsDeleteOpen(false)}
+              disabled={isDeleting}
+              onClick={() => {
+                setIsDeleteOpen(false);
+                setDeleteError("");
+              }}
               variant="outline"
             >
               Batal
             </Button>
             <Button
               className="bg-rose-700 text-white hover:bg-rose-800"
-              onClick={handleDelete}
+              disabled={isDeleting}
+              onClick={() => void handleDelete()}
             >
-              Hapus Pemeriksaan
+              {isDeleting ? (
+                <>
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin"
+                  />
+                  Menghapus...
+                </>
+              ) : (
+                "Hapus Pemeriksaan"
+              )}
             </Button>
           </div>
         </div>

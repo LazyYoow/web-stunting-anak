@@ -8,13 +8,20 @@ export type ScreeningReviewStatus =
   | "revision_requested";
 
 export interface ChildProfile {
-  /** Legacy frontend key; database child records use a UUID `id`. */
+  /** Database child records use a UUID `id`. */
   id: string;
   code: string;
   name: string;
   birthDate: string;
   gender: ChildGender;
+  ownerStudentId?: string | null;
 }
+
+export type ScreeningStudentOption = {
+  id: string;
+  name: string;
+  email: string;
+};
 
 export type NewChildProfile = Omit<ChildProfile, "id">;
 

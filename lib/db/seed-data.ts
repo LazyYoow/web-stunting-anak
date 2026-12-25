@@ -3,15 +3,26 @@ import { hashPassword } from "@/lib/auth/password";
 import {
   getLecturerStudentAssignmentMappings,
   resolveCaseStudySlug,
+  resolveChildCode,
+  resolveLegacyChildId,
+  resolveLegacyReviewId,
+  resolveLegacyScreeningId,
   resolveMaterialSlug,
+  resolveUserReference,
 } from "@/lib/migrations/identity-mapping";
 import { caseStudies as mockCaseStudies } from "@/lib/mock-data/case-studies";
+import { childProfiles as mockChildProfiles } from "@/lib/mock-data/children";
 import { learningMaterials as mockLearningMaterials } from "@/lib/mock-data/materials";
+import { screeningReviews as mockScreeningReviews } from "@/lib/mock-data/screening-reviews";
+import { screeningRecords as mockScreeningRecords } from "@/lib/mock-data/screenings";
 import { mockUsersByRole } from "@/lib/mock-data/users";
 import type {
   NewDatabaseCaseStudy,
+  NewDatabaseChild,
   NewDatabaseLearningMaterial,
   NewDatabaseLecturerStudentAssignment,
+  NewDatabaseScreeningRecord,
+  NewDatabaseScreeningReview,
   NewDatabaseUser,
 } from "@/types/database";
 import { databaseUuid, type DatabaseUuid } from "@/types/identity";
@@ -48,6 +59,22 @@ export async function buildInitialSeedData(
       id: DatabaseUuid;
     }
   >;
+  children: Array<
+    Omit<NewDatabaseChild, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+      ownerStudentId: DatabaseUuid | null;
+    }
+  >;
+  screeningRecords: Array<
+    Omit<NewDatabaseScreeningRecord, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+    }
+  >;
+  screeningReviews: Array<
+    Omit<NewDatabaseScreeningReview, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+    }
+  >;
   learningMaterials: Array<
     Omit<NewDatabaseLearningMaterial, "createdAt" | "updatedAt"> & {
       id: DatabaseUuid;
@@ -81,6 +108,99 @@ export async function buildInitialSeedData(
       lecturerId: item.lecturerId,
       studentId: item.studentId,
     }));
+
+  // Map screenings whose studentId resolves to a real seeded account (never inventing unmapped mock users)
+  const ownerStudentByChildUuid = new Map<DatabaseUuid, DatabaseUuid>();
+  const screeningRecords: Array<
+    Omit<NewDatabaseScreeningRecord, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+    }
+  > = [];
+
+  for (const item of mockScreeningRecords) {
+    const studentRes = resolveUserReference(item.studentId);
+    const childRes = resolveLegacyChildId(item.childId);
+    const screeningRes = resolveLegacyScreeningId(item.id);
+
+    if (
+      studentRes.status !== "mapped" ||
+      childRes.status !== "mapped" ||
+      screeningRes.status !== "mapped"
+    ) {
+      continue;
+    }
+
+    if (!ownerStudentByChildUuid.has(childRes.databaseId)) {
+      ownerStudentByChildUuid.set(childRes.databaseId, studentRes.databaseId);
+    }
+
+    screeningRecords.push({
+      id: screeningRes.databaseId,
+      childId: childRes.databaseId,
+      studentId: studentRes.databaseId,
+      examinationDate: item.examinationDate,
+      weight: item.weight,
+      height: item.height,
+      measurementMethod: item.measurementMethod,
+      breastfeedingHistory: item.breastfeedingHistory,
+      dietaryPattern: item.dietaryPattern,
+      diseaseHistory: item.diseaseHistory,
+      sanitationCondition: item.sanitationCondition,
+      socioeconomicCondition: item.socioeconomicCondition,
+      observationNotes: item.observationNotes,
+      reviewStatus: item.reviewStatus,
+    });
+  }
+
+  const children = mockChildProfiles.map((child) => {
+    const codeResolution = resolveChildCode(child.code);
+    const id =
+      codeResolution.status === "mapped"
+        ? codeResolution.databaseId
+        : deterministicUuid(`stuntedu:child:${child.code}`);
+
+    return {
+      id,
+      childCode: child.code,
+      name: child.name,
+      birthDate: child.birthDate,
+      gender: child.gender,
+      ownerStudentId: ownerStudentByChildUuid.get(id) ?? null,
+    };
+  });
+
+  const seededScreeningIds = new Set(screeningRecords.map((item) => item.id));
+  const screeningReviews: Array<
+    Omit<NewDatabaseScreeningReview, "createdAt" | "updatedAt"> & {
+      id: DatabaseUuid;
+    }
+  > = [];
+
+  for (const review of mockScreeningReviews) {
+    const reviewRes = resolveLegacyReviewId(review.id);
+    const screeningRes = resolveLegacyScreeningId(review.screeningId);
+    const lecturerRes = resolveUserReference(review.lecturerId);
+
+    if (
+      reviewRes.status !== "mapped" ||
+      screeningRes.status !== "mapped" ||
+      lecturerRes.status !== "mapped" ||
+      !seededScreeningIds.has(screeningRes.databaseId)
+    ) {
+      continue;
+    }
+
+    screeningReviews.push({
+      id: reviewRes.databaseId,
+      screeningId: screeningRes.databaseId,
+      lecturerId: lecturerRes.databaseId,
+      feedback: review.feedback,
+      riskFactorFeedback: review.riskFactorFeedback,
+      recommendation: review.recommendation,
+      followUpQuestions: review.followUpQuestions,
+      status: review.status,
+    });
+  }
 
   const seededDosen = mockUsersByRole.dosen;
   const learningMaterials = mockLearningMaterials.map((item) => {
@@ -141,5 +261,13 @@ export async function buildInitialSeedData(
     };
   });
 
-  return { users, assignments, learningMaterials, caseStudies };
+  return {
+    users,
+    assignments,
+    children,
+    screeningRecords,
+    screeningReviews,
+    learningMaterials,
+    caseStudies,
+  };
 }

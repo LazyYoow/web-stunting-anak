@@ -295,5 +295,5 @@ export function generateMockAIResponse({
     return `Untuk pembelajaran pada pemeriksaan ${child.code}, Anda dapat: (1) memeriksa apakah informasi wawancara sudah lengkap, (2) membahas pola makan dan kondisi keluarga secara netral bersama dosen, dan (3) merujuk pertanyaan klinis kepada tenaga kesehatan yang kompeten. Respons ini tidak menentukan diagnosis atau tindakan medis.`;
   }
 
-  return `Saya adalah StuntEdu AI, asisten pembelajaran untuk pemeriksaan ${child.code}. Saya dapat membantu mengkaji data yang tercatat seperti pola makan, riwayat penyakit, kondisi lingkungan, dan pengukuran—tanpa mendiagnosis. Apakah pertanyaan Anda berkaitan dengan salah satu bagian pemeriksaan ini?`;
+  return `Saya adalah StuntEdu AI, asisten pembelajaran untuk pemeriksaan ${child.code}. Saya dapat membantu mengkaji data yang tercatat seperti pola makan, riwayat penyakit, kondisi lingkungan, dan pengukuran, tanpa mendiagnosis. Apakah pertanyaan Anda berkaitan dengan salah satu bagian pemeriksaan ini?`;
 }

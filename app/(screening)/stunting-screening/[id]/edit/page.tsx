@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 import { ScreeningForm } from "@/components/screening/screening-form";
+import { ScreeningNotFound } from "@/components/screening/screening-not-found";
+import { ScreeningProvider } from "@/components/screening/screening-provider";
 import { Card } from "@/components/ui/card";
-import { requireCurrentUser } from "@/lib/auth/current-user";
+import { requireUserRole } from "@/lib/auth/current-user";
+import { loadScreeningFormWorkspace } from "@/lib/services/screening-workspace";
 
 function ScreeningEditRouteLoading() {
   return (
@@ -18,9 +21,19 @@ async function ScreeningEditRoute({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireCurrentUser();
+  const actor = await requireUserRole("admin", "mahasiswa");
   const { id } = await params;
-  return <ScreeningForm screeningId={id} />;
+  const workspace = await loadScreeningFormWorkspace(actor, id);
+
+  if (!workspace.targetScreeningId) {
+    return <ScreeningNotFound />;
+  }
+
+  return (
+    <ScreeningProvider initialData={workspace}>
+      <ScreeningForm screeningId={workspace.targetScreeningId} />
+    </ScreeningProvider>
+  );
 }
 
 export default function ScreeningEditPage({
